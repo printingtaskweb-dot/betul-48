@@ -23,7 +23,9 @@ import {
 type FilterTab = 'pending' | 'approved' | 'rejected' | 'all';
 
 export const AdminNewsModeration: React.FC = () => {
-  const { user, profile, isAdmin } = useAuth();
+  const { user, profile, isAdmin, language } = useAuth();
+  const hi = language === 'hi';
+  const t = (en: string, hiText: string) => (hi ? hiText : en);
 
   // Super Admin can approve; Municipal Head can view but CANNOT approve live website news
   const isSuperAdmin = Boolean(
@@ -204,10 +206,13 @@ export const AdminNewsModeration: React.FC = () => {
       >
         <div>
           <h2 style={{ margin: '0 0 4px', fontSize: '1.25rem', fontWeight: 800, color: 'var(--gray-900)' }}>
-            Nearby News & Community Thoughts Moderation
+            {t('Nearby News & Community Thoughts Moderation', 'स्थानीय समाचार और सामुदायिक विचार समीक्षा')}
           </h2>
           <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--gray-600)' }}>
-            Review citizen updates before they appear publicly. Only approved posts go live.
+            {t(
+              'Review citizen updates before they appear publicly. Only approved posts go live.',
+              'सार्वजनिक प्रकाशन से पहले नागरिक पोस्ट की समीक्षा करें। केवल स्वीकृत पोस्ट लाइव होती हैं।',
+            )}
           </p>
         </div>
 
@@ -228,7 +233,7 @@ export const AdminNewsModeration: React.FC = () => {
           }}
         >
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-          Refresh Submissions
+          {t('Refresh Submissions', 'पोस्ट रिफ्रेश करें')}
         </button>
       </div>
 
@@ -281,7 +286,7 @@ export const AdminNewsModeration: React.FC = () => {
             }}
           >
             <Clock3 size={15} />
-            <span>Pending Review</span>
+            <span>{t('Pending Review', 'समीक्षा हेतु लंबित')}</span>
             <span
               style={{
                 background: activeTab === 'pending' ? '#fff' : 'var(--status-pending)',
@@ -314,7 +319,7 @@ export const AdminNewsModeration: React.FC = () => {
             }}
           >
             <CheckCircle size={15} />
-            <span>Approved (Live)</span>
+            <span>{t('Approved (Live)', 'स्वीकृत (लाइव)')}</span>
             <span
               style={{
                 background: activeTab === 'approved' ? '#fff' : 'rgba(0,0,0,0.15)',
@@ -347,7 +352,7 @@ export const AdminNewsModeration: React.FC = () => {
             }}
           >
             <XCircle size={15} />
-            <span>Rejected</span>
+            <span>{t('Rejected', 'अस्वीकृत')}</span>
             <span
               style={{
                 background: activeTab === 'rejected' ? '#fff' : 'rgba(0,0,0,0.15)',
@@ -380,7 +385,7 @@ export const AdminNewsModeration: React.FC = () => {
             }}
           >
             <Filter size={15} />
-            <span>All ({posts.length})</span>
+            <span>{t('All', 'सभी')} ({posts.length})</span>
           </button>
         </div>
 
@@ -394,7 +399,7 @@ export const AdminNewsModeration: React.FC = () => {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search author, area, thought..."
+            placeholder={t('Search author, area, thought...', 'लेखक, क्षेत्र या समाचार खोजें...')}
             style={{
               width: '100%',
               padding: '8px 12px 8px 34px',
@@ -429,14 +434,13 @@ export const AdminNewsModeration: React.FC = () => {
             border: '1.5px dashed var(--theme-component-border, #bfbfbf)',
           }}
         >
-          <div style={{ fontSize: '2rem', marginBottom: 8 }}></div>
           <h4 style={{ margin: '0 0 4px', fontWeight: 800, color: 'var(--gray-900)' }}>
-            No submissions in this view
+            {t('No submissions in this view', 'इस दृश्य में कोई पोस्ट नहीं')}
           </h4>
           <p style={{ margin: 0, color: 'var(--gray-600)', fontSize: '0.84rem' }}>
             {activeTab === 'pending'
-              ? 'Great! All pending community thoughts and news have been reviewed.'
-              : 'No items match your active filters or search criteria.'}
+              ? t('Great! All pending community thoughts and news have been reviewed.', 'सभी लंबित सामुदायिक समाचारों की समीक्षा हो चुकी है।')
+              : t('No items match your active filters or search criteria.', 'सक्रिय फ़िल्टर या खोज से कोई परिणाम नहीं मिला।')}
           </p>
         </div>
       ) : (
@@ -532,14 +536,14 @@ export const AdminNewsModeration: React.FC = () => {
                         textTransform: 'capitalize',
                       }}
                     >
-                      Category: {post.category}
+                      {t('Category:', 'श्रेणी:')} {post.category}
                     </span>
                   </div>
 
                   {/* Submission Timestamp */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.76rem', color: 'var(--gray-600)' }}>
                     <Clock size={12} />
-                    <span>Submitted: {new Date(post.created_at).toLocaleString()}</span>
+                    <span>{t('Submitted:', 'दर्ज समय:')} {new Date(post.created_at).toLocaleString(hi ? 'hi-IN' : 'en-IN')}</span>
                   </div>
                 </div>
 
@@ -559,7 +563,7 @@ export const AdminNewsModeration: React.FC = () => {
                         border: '1.5px solid var(--theme-component-border, #bfbfbf)',
                         position: 'relative',
                       }}
-                      title="Click to zoom image"
+                      title={t('Click to zoom image', 'बड़ा देखने के लिए क्लिक करें')}
                     >
                       <img
                         src={post.photo_url}
@@ -586,7 +590,7 @@ export const AdminNewsModeration: React.FC = () => {
                     {/* Author line */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 4 }}>
                       <span style={{ fontWeight: 800, fontSize: '0.88rem', color: 'var(--gray-900)' }}>
-                        Citizen: {post.author_name}
+                        {t('Citizen:', 'नागरिक:')} {post.author_name}
                       </span>
                       {post.author_phone && (
                         <a
@@ -637,7 +641,7 @@ export const AdminNewsModeration: React.FC = () => {
                           fontWeight: 700,
                         }}
                       >
-                        Rejection reason: {post.rejection_reason}
+                        {t('Rejection reason:', 'अस्वीकृति कारण:')} {post.rejection_reason}
                       </div>
                     )}
                   </div>
@@ -677,7 +681,9 @@ export const AdminNewsModeration: React.FC = () => {
                           }}
                         >
                           <Check size={14} />
-                          {isPending ? 'Approve & Publish Live' : 'Re-Approve'}
+                          {isPending
+                            ? t('Approve & Publish Live', 'स्वीकृत करें व लाइव प्रकाशित करें')
+                            : t('Re-Approve', 'पुनः स्वीकृत करें')}
                         </button>
                       )}
 
@@ -703,7 +709,9 @@ export const AdminNewsModeration: React.FC = () => {
                           }}
                         >
                           <X size={14} />
-                          {isApproved ? 'Revoke / Reject' : 'Reject'}
+                          {isApproved
+                            ? t('Revoke / Reject', 'वापस लें / अस्वीकार करें')
+                            : t('Reject', 'अस्वीकार करें')}
                         </button>
                       )}
                     </>
@@ -722,8 +730,12 @@ export const AdminNewsModeration: React.FC = () => {
                         gap: 6,
                       }}
                     >
-                      <span></span>
-                      <span>View Only: Municipal Head can monitor news, but approval is reserved for Platform Admin</span>
+                      <span>
+                        {t(
+                          'View Only: Municipal Head can monitor news, but approval is reserved for Platform Admin',
+                          'केवल अवलोकन: समाचार प्रकाशन स्वीकृति केवल प्लेटफ़ॉर्म एडमिन के पास सुरक्षित है',
+                        )}
+                      </span>
                     </div>
                   )}
 
@@ -744,10 +756,10 @@ export const AdminNewsModeration: React.FC = () => {
                       alignItems: 'center',
                       gap: 4,
                     }}
-                    title="Permanently Delete"
+                    title={t('Permanently Delete', 'स्थायी रूप से हटाएं')}
                   >
                     <Trash2 size={14} />
-                    Delete
+                    {t('Delete', 'हटाएं')}
                   </button>
                 </div>
               </div>
@@ -821,17 +833,20 @@ export const AdminNewsModeration: React.FC = () => {
             }}
           >
             <h3 style={{ margin: '0 0 8px', fontSize: '1.1rem', fontWeight: 800, color: 'var(--gray-900)' }}>
-              Reject Post
+              {t('Reject Post', 'पोस्ट अस्वीकार करें')}
             </h3>
             <p style={{ margin: '0 0 14px', fontSize: '0.82rem', color: 'var(--gray-600)' }}>
-              Specify the reason for rejecting this post (e.g. inappropriate content, fake news, or commercial ad).
+              {t(
+                'Specify the reason for rejecting this post (e.g. inappropriate content, fake news, or commercial ad).',
+                'पोस्ट अस्वीकार करने का कारण लिखें (जैसे अनुचित सामग्री, भ्रामक जानकारी या विज्ञापन)।',
+              )}
             </p>
 
             <textarea
               rows={3}
               value={rejectionReason}
               onChange={(e) => setRejectionReason(e.target.value)}
-              placeholder="e.g. Unverified claim or promotional advertisement"
+              placeholder={t('e.g. Unverified claim or promotional advertisement', 'जैसे अपुष्ट दावा या प्रचार विज्ञापन')}
               style={{
                 width: '100%',
                 padding: '10px 12px',
@@ -858,7 +873,7 @@ export const AdminNewsModeration: React.FC = () => {
                   cursor: 'pointer',
                 }}
               >
-                Cancel
+                {t('Cancel', 'रद्द करें')}
               </button>
               <button
                 onClick={handleRejectSubmit}
@@ -873,7 +888,7 @@ export const AdminNewsModeration: React.FC = () => {
                   cursor: 'pointer',
                 }}
               >
-                Confirm Rejection
+                {t('Confirm Rejection', 'अस्वीकृति की पुष्टि करें')}
               </button>
             </div>
           </div>

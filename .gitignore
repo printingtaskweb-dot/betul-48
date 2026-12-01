@@ -17,7 +17,10 @@ android/app-release-*.apk
 android/app-release-*.aab
 android/app/build/
 
-# Keys & Secrets
+# Keys, Environment & Secrets
+.env
+.env.*
+!.env.example
 *service-account.json
 service-account*.json
 *.pem

@@ -1,17 +1,18 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import type { Complaint, ComplaintStatus } from '../../lib/supabase';
 import { useComplaints } from '../../hooks/useComplaints';
+import { useAuth } from '../../contexts/AuthContext';
 import { ComplaintCard } from '../common/ComplaintCard';
 import { ResolutionForm } from './ResolutionForm';
 import { Search, X, Navigation, ChevronLeft, ChevronRight } from 'lucide-react';
 
-const STATUS_FILTERS: { label: string; value: ComplaintStatus | 'all' }[] = [
-  { label: 'All', value: 'all' },
-  { label: 'Pending', value: 'pending' },
-  { label: 'In Progress', value: 'in_progress' },
-  { label: 'Resolved', value: 'resolved' },
-  { label: 'Verified', value: 'verified' },
-  { label: 'Rejected', value: 'rejected' },
+const STATUS_FILTERS: { en: string; hi: string; value: ComplaintStatus | 'all' }[] = [
+  { en: 'All', hi: 'सभी', value: 'all' },
+  { en: 'Pending', hi: 'लंबित', value: 'pending' },
+  { en: 'In Progress', hi: 'प्रगति में', value: 'in_progress' },
+  { en: 'Resolved', hi: 'हल किए', value: 'resolved' },
+  { en: 'Verified', hi: 'सत्यापित', value: 'verified' },
+  { en: 'Rejected', hi: 'अस्वीकृत', value: 'rejected' },
 ];
 
 interface ComplaintTableProps {
@@ -19,6 +20,9 @@ interface ComplaintTableProps {
 }
 
 export const ComplaintTable: React.FC<ComplaintTableProps> = ({ departmentSlug }) => {
+  const { language } = useAuth();
+  const hi = language === 'hi';
+  const t = (en: string, hiText: string) => (hi ? hiText : en);
   const { complaints, loading, refetch } = useComplaints(departmentSlug);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<ComplaintStatus | 'all'>('all');
@@ -26,12 +30,10 @@ export const ComplaintTable: React.FC<ComplaintTableProps> = ({ departmentSlug }
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 15;
 
-  // Reset to page 1 on search or filter change
   useEffect(() => {
     setCurrentPage(1);
   }, [search, statusFilter]);
 
-  // O(C) Single-pass stats calculation memoized to avoid redundant iterations on keystrokes
   const stats = useMemo(() => {
     let pending = 0;
     let in_progress = 0;
@@ -53,7 +55,6 @@ export const ComplaintTable: React.FC<ComplaintTableProps> = ({ departmentSlug }
     };
   }, [complaints]);
 
-  // Memoized search and filter with early-exit shortcuts
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return complaints.filter((c) => {
@@ -68,7 +69,6 @@ export const ComplaintTable: React.FC<ComplaintTableProps> = ({ departmentSlug }
     });
   }, [complaints, search, statusFilter]);
 
-  // O(1) Bounded DOM Windowing via client pagination (max 15 items mounted at a time)
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const paginatedComplaints = useMemo(() => {
     const start = (currentPage - 1) * PAGE_SIZE;
@@ -132,14 +132,13 @@ export const ComplaintTable: React.FC<ComplaintTableProps> = ({ departmentSlug }
         }
       `}</style>
 
-      {/* Stats summary row */}
       <div className="complaint-stats-row">
         {[
-          { label: 'Total', value: stats.total, color: 'var(--indigo-600)' },
-          { label: 'Pending', value: stats.pending, color: 'var(--amber-500)' },
-          { label: 'In Progress', value: stats.in_progress, color: 'var(--blue-600)' },
-          { label: 'Resolved', value: stats.resolved, color: '#7c3aed' },
-          { label: 'Verified', value: stats.verified, color: 'var(--green-600)' },
+          { label: t('Total', 'कुल'), value: stats.total, color: 'var(--indigo-600)' },
+          { label: t('Pending', 'लंबित'), value: stats.pending, color: 'var(--amber-500)' },
+          { label: t('In Progress', 'प्रगति में'), value: stats.in_progress, color: 'var(--blue-600)' },
+          { label: t('Resolved', 'हल किए'), value: stats.resolved, color: '#7c3aed' },
+          { label: t('Verified', 'सत्यापित'), value: stats.verified, color: 'var(--green-600)' },
         ].map((s) => (
           <div
             key={s.label}
@@ -161,7 +160,6 @@ export const ComplaintTable: React.FC<ComplaintTableProps> = ({ departmentSlug }
         ))}
       </div>
 
-      {/* Filter and Search Bar */}
       <div
         style={{
           display: 'flex',
@@ -179,7 +177,7 @@ export const ComplaintTable: React.FC<ComplaintTableProps> = ({ departmentSlug }
             style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)' }}
           />
           <input
-            placeholder="Search ticket, name, location…"
+            placeholder={t('Search ticket, name, location…', 'टिकट, नाम या स्थान खोजें…')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="complaint-search-box"
@@ -194,7 +192,6 @@ export const ComplaintTable: React.FC<ComplaintTableProps> = ({ departmentSlug }
           />
         </div>
 
-        {/* Filter Pills */}
         <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
           {STATUS_FILTERS.map((f) => {
             const isActive = statusFilter === f.value;
@@ -214,19 +211,18 @@ export const ComplaintTable: React.FC<ComplaintTableProps> = ({ departmentSlug }
                   transition: 'var(--transition)',
                 }}
               >
-                {f.label}
+                {hi ? f.hi : f.en}
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Complaint List & Responsive Detail Pane */}
       <div className="complaint-table-container" style={{ display: 'flex', gap: 18, alignItems: 'flex-start' }}>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
           {loading && (
             <div style={{ padding: 40, textAlign: 'center', color: 'var(--gray-400)' }}>
-              <p>Loading complaints...</p>
+              <p>{t('Loading complaints...', 'शिकायतें लोड हो रही हैं...')}</p>
             </div>
           )}
           {!loading && filtered.length === 0 && (
@@ -240,9 +236,11 @@ export const ComplaintTable: React.FC<ComplaintTableProps> = ({ departmentSlug }
               }}
             >
               <p style={{ margin: '0 0 8px' }}><span className="material-symbols-rounded" style={{ fontSize: 36, color: '#94a3b8' }}>folder_open</span></p>
-              <p style={{ color: 'var(--gray-600)', fontWeight: 600, margin: 0 }}>No matching complaints found</p>
+              <p style={{ color: 'var(--gray-600)', fontWeight: 600, margin: 0 }}>
+                {t('No matching complaints found', 'कोई मिलती-जुलती शिकायत नहीं मिली')}
+              </p>
               <p style={{ color: 'var(--gray-400)', fontSize: '0.8rem', marginTop: 4 }}>
-                Try adjusting your search query or status filter
+                {t('Try adjusting your search query or status filter', 'खोज शब्द या स्थिति फ़िल्टर बदलकर देखें')}
               </p>
             </div>
           )}
@@ -250,7 +248,6 @@ export const ComplaintTable: React.FC<ComplaintTableProps> = ({ departmentSlug }
             <ComplaintCard key={c.id} complaint={c} compact onClick={() => setSelected(c)} />
           ))}
 
-          {/* O(1) DOM Pagination Controls */}
           {filtered.length > PAGE_SIZE && (
             <div
               style={{
@@ -265,7 +262,10 @@ export const ComplaintTable: React.FC<ComplaintTableProps> = ({ departmentSlug }
               }}
             >
               <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--gray-600)' }}>
-                Showing {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filtered.length)} of {filtered.length} complaints
+                {t(
+                  `Showing ${(currentPage - 1) * PAGE_SIZE + 1}–${Math.min(currentPage * PAGE_SIZE, filtered.length)} of ${filtered.length} complaints`,
+                  `${filtered.length} में से ${(currentPage - 1) * PAGE_SIZE + 1}–${Math.min(currentPage * PAGE_SIZE, filtered.length)} शिकायतें`,
+                )}
               </span>
               <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                 <button
@@ -285,7 +285,7 @@ export const ComplaintTable: React.FC<ComplaintTableProps> = ({ departmentSlug }
                     fontWeight: 700,
                   }}
                 >
-                  <ChevronLeft size={15} /> Prev
+                  <ChevronLeft size={15} /> {t('Prev', 'पिछला')}
                 </button>
                 <span style={{ fontSize: '0.82rem', fontWeight: 700, padding: '0 6px' }}>
                   {currentPage} / {totalPages}
@@ -307,14 +307,13 @@ export const ComplaintTable: React.FC<ComplaintTableProps> = ({ departmentSlug }
                     fontWeight: 700,
                   }}
                 >
-                  Next <ChevronRight size={15} />
+                  {t('Next', 'अगला')} <ChevronRight size={15} />
                 </button>
               </div>
             </div>
           )}
         </div>
 
-        {/* Side Panel / Mobile Modal for Resolution Form */}
         {selected && (
           <div className="complaint-detail-pane">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
@@ -327,7 +326,7 @@ export const ComplaintTable: React.FC<ComplaintTableProps> = ({ departmentSlug }
                     textTransform: 'uppercase',
                   }}
                 >
-                  Resolution Panel
+                  {t('Resolution Panel', 'निस्तारण पैनल')}
                 </span>
                 <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 800 }}>#{selected.ticket_number}</h3>
               </div>
@@ -377,7 +376,6 @@ export const ComplaintTable: React.FC<ComplaintTableProps> = ({ departmentSlug }
               </p>
             )}
 
-            {/* Accurate GPS Coordinates & Get Directions Navigation Button */}
             {selected.latitude && selected.longitude && (
               <div
                 style={{
@@ -391,7 +389,7 @@ export const ComplaintTable: React.FC<ComplaintTableProps> = ({ departmentSlug }
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
                   <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--green-900)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><span className="material-symbols-rounded" style={{ fontSize: 14 }}>my_location</span>Exact Location GPS</span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><span className="material-symbols-rounded" style={{ fontSize: 14 }}>my_location</span>{t('Exact Location GPS', 'सटीक GPS स्थान')}</span>
                   </span>
                   <span style={{ fontSize: '0.75rem', fontFamily: 'monospace', fontWeight: 700, color: 'var(--green-800)' }}>
                     {selected.latitude.toFixed(6)}, {selected.longitude.toFixed(6)}
@@ -419,7 +417,7 @@ export const ComplaintTable: React.FC<ComplaintTableProps> = ({ departmentSlug }
                     transition: 'var(--transition)',
                   }}
                 >
-                  <Navigation size={16} /> Get Directions (Google Maps)
+                  <Navigation size={16} /> {t('Get Directions (Google Maps)', 'दिशा-निर्देश प्राप्त करें (Google Maps)')}
                 </a>
               </div>
             )}
@@ -427,7 +425,7 @@ export const ComplaintTable: React.FC<ComplaintTableProps> = ({ departmentSlug }
             <ResolutionForm
               complaint={selected}
               onUpdate={() => {
-                refetch();
+                void refetch();
                 setSelected(null);
               }}
             />

@@ -29,9 +29,12 @@ const pageMetadata: Record<string, { title: string; description: string; index: 
   '/callback': { title: 'Request a Call Back | Jila Betul', description: 'Request help from Betul Nagar Palika support.', index: false },
   '/dept/login': { title: 'Department Staff Login | Jila Betul', description: 'Department staff portal for Jila Betul.', index: false },
   '/dept/dashboard': { title: 'Department Dashboard | Jila Betul', description: 'Department complaint management portal.', index: false },
+  '/control-room': { title: 'Control Room Desk | Jila Betul', description: 'Municipal control room intake, routing, and callback coordination.', index: false },
+  '/verifier': { title: 'Independent Verifier Desk | Jila Betul', description: 'Independent grievance appeal and resolution verification console.', index: false },
   '/admin': { title: 'Administrator Login | Jila Betul', description: 'Jila Betul administrator portal.', index: false },
   '/admin/dashboard': { title: 'Administrator Dashboard | Jila Betul', description: 'Jila Betul municipal administration portal.', index: false },
   '/municipal/dashboard': { title: 'Municipal Dashboard | Jila Betul', description: 'Betul municipal operations dashboard.', index: false },
+  '/platform/dashboard': { title: 'Platform Owner Console | Jila Betul', description: 'Platform tenant lifecycle and diagnostics console.', index: false },
 };
 
 function setMeta(attribute: 'name' | 'property', key: string, content: string) {

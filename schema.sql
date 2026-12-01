@@ -1,5 +1,7 @@
--- WARNING: This schema is for context only and is not meant to be run.
--- Table order and constraints may not be valid for execution.
+-- WARNING: This schema is for structural context only and is not meant to be run standalone.
+-- Production Row Level Security (RLS), RPCs, triggers, and incremental columns live across:
+--   supabase_setup.sql, fix_user_profiles_rls.sql, and supabase/migrations/*.sql
+--   (including supabase/migrations/20261202_complete_schema_sla_jobs_and_rls.sql).
 
 CREATE TABLE public.departments (
   id uuid NOT NULL DEFAULT uuid_generate_v4(),

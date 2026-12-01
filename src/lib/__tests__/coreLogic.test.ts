@@ -8,11 +8,13 @@ import {
 } from '../roleDefinitions';
 import {
   getTier,
+  roleLabel,
   canViewComplaint,
   canAllotComplaint,
   canResolveComplaint,
   type Viewer,
 } from '../hierarchy';
+import { isActiveComplaintOverdue } from '../../pages/admin/municipal/hooks/useMunicipalMetrics';
 import {
   lettersAndSpaces,
   mobileDigits,
@@ -210,5 +212,26 @@ describe('wardTypes geospatial helpers', () => {
 
     expect(findWardForPoint(21.905, 77.905, wards)?.id).toBe('w-poly');
     expect(findWardForPoint(21.915, 77.915, wards)?.id).toBe('w-radius');
+  });
+});
+
+describe('SLA pause-aware overdue checks & Hindi role labels', () => {
+  it('excludes paused or done complaints and honors explicit SLA deadlines', () => {
+    const nowMs = Date.parse('2026-12-01T12:00:00Z');
+    const expiredIso = '2026-11-30T12:00:00Z';
+    const futureIso = '2026-12-02T12:00:00Z';
+
+    expect(isActiveComplaintOverdue({ status: 'pending', sla_paused: true, deadline_at: expiredIso, created_at: expiredIso }, nowMs)).toBe(false);
+    expect(isActiveComplaintOverdue({ status: 'in_progress', sla_paused: false, deadline_at: expiredIso, created_at: expiredIso }, nowMs)).toBe(true);
+    expect(isActiveComplaintOverdue({ status: 'in_progress', sla_paused: false, deadline_at: futureIso, created_at: expiredIso }, nowMs)).toBe(false);
+    expect(isActiveComplaintOverdue({ status: 'in_progress', sla_paused: false, sla_breached: true, deadline_at: futureIso, created_at: futureIso }, nowMs)).toBe(true);
+    expect(isActiveComplaintOverdue({ status: 'resolved', sla_paused: false, deadline_at: expiredIso, created_at: expiredIso }, nowMs)).toBe(false);
+  });
+
+  it('returns localized Hindi and English labels across roles', () => {
+    expect(roleLabel('platform_owner', 'en')).toBe('Platform Owner');
+    expect(roleLabel('platform_owner', 'hi')).toBe('प्लेटफ़ॉर्म स्वामी');
+    expect(roleLabel('department_head', 'hi')).toBe('विभाग प्रमुख');
+    expect(roleLabel('field_employee', 'hi')).toBe('परिचालन / मैदानी कर्मचारी');
   });
 });

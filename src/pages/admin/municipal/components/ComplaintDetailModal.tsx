@@ -183,6 +183,11 @@ export const ComplaintDetailModal: React.FC<Props> = ({
                 PAUSED
               </span>
             )}
+            {!slaPaused && detail.sla_breached && (
+              <span style={{ marginLeft: 6, padding: '1px 6px', borderRadius: 999, background: '#fee2e2', color: '#b91c1c', fontWeight: 800, fontSize: '0.7rem' }}>
+                BREACHED L{detail.escalation_level || 1}
+              </span>
+            )}
           </div>
           <div>
             <b>Rework cycles:</b> {detail.rework_count || 0}

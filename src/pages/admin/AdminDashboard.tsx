@@ -1601,7 +1601,7 @@ export const AdminDashboard: React.FC = () => {
               transition: 'all 0.15s',
             }}
           >
-            <User size={13} /> Profile
+            <User size={13} /> {language === 'hi' ? 'प्रोफ़ाइल' : 'Profile'}
           </button>
 
           <button
@@ -1621,7 +1621,7 @@ export const AdminDashboard: React.FC = () => {
               transition: 'all 0.15s',
             }}
           >
-            <ArrowLeft size={13} /> Exit
+            <ArrowLeft size={13} /> {language === 'hi' ? 'बाहर जाएं' : 'Exit'}
           </button>
 
           <button
@@ -1641,7 +1641,7 @@ export const AdminDashboard: React.FC = () => {
               transition: 'all 0.15s',
             }}
           >
-            <LogOut size={13} /> Logout
+            <LogOut size={13} /> {language === 'hi' ? 'लॉगआउट' : 'Logout'}
           </button>
         </div>
       </header>
@@ -1694,7 +1694,7 @@ export const AdminDashboard: React.FC = () => {
                 <Landmark size={16} />
               </div>
               <span style={{ fontSize: '0.92rem', fontWeight: 900, color: '#0f2531' }}>
-                Admin Console
+                {language === 'hi' ? 'एडमिन कंसोल' : 'Admin Console'}
               </span>
             </div>
             <button
@@ -1717,25 +1717,25 @@ export const AdminDashboard: React.FC = () => {
           </div>
 
           <div style={{ fontSize: '0.7rem', fontWeight: 900, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.06em', padding: '0 8px', marginBottom: 8 }}>
-            Core Console
+            {language === 'hi' ? 'मुख्य कंसोल' : 'Core Console'}
           </div>
 
-          {navItem('overview', <LayoutDashboard size={17} />, 'Command Center', undefined, '#146C94')}
-          {navItem('complaints', <FileText size={17} />, 'All Complaints', stats.pendingComplaints, '#0284c7')}
-          {navItem('push_notifications', <Send size={17} />, 'Push Notifications', undefined, '#e11d48')}
+          {navItem('overview', <LayoutDashboard size={17} />, language === 'hi' ? 'कमांड सेंटर' : 'Command Center', undefined, '#146C94')}
+          {navItem('complaints', <FileText size={17} />, language === 'hi' ? 'सभी शिकायतें' : 'All Complaints', stats.pendingComplaints, '#0284c7')}
+          {navItem('push_notifications', <Send size={17} />, language === 'hi' ? 'पुश सूचनाएं' : 'Push Notifications', undefined, '#e11d48')}
 
           <div style={{ fontSize: '0.7rem', fontWeight: 900, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.06em', padding: '0 8px', marginTop: 16, marginBottom: 8 }}>
-            Administration
+            {language === 'hi' ? 'प्रशासन' : 'Administration'}
           </div>
 
-          {navItem('staff_approvals', <ClipboardCheck size={17} />, 'Staff Approvals & Directory', stats.pendingStaffCount, '#dc2626')}
-          {navItem('users', <Users size={17} />, 'Citizen Directory', stats.totalUsers, '#0d9488')}
-          {navItem('departments_manage', <Building2 size={17} />, 'Manage Departments', departments.length, '#0284c7')}
-          {navItem('register', <UserPlus size={17} />, 'Register Staff', undefined, '#059669')}
-          {navItem('local_news', <Newspaper size={17} />, 'Local News Moderation', stats.pendingNewsCount, '#d97706')}
+          {navItem('staff_approvals', <ClipboardCheck size={17} />, language === 'hi' ? 'स्टाफ अनुमोदन व निर्देशिका' : 'Staff Approvals & Directory', stats.pendingStaffCount, '#dc2626')}
+          {navItem('users', <Users size={17} />, language === 'hi' ? 'नागरिक निर्देशिका' : 'Citizen Directory', stats.totalUsers, '#0d9488')}
+          {navItem('departments_manage', <Building2 size={17} />, language === 'hi' ? 'विभाग प्रबंधन' : 'Manage Departments', departments.length, '#0284c7')}
+          {navItem('register', <UserPlus size={17} />, language === 'hi' ? 'स्टाफ पंजीकरण' : 'Register Staff', undefined, '#059669')}
+          {navItem('local_news', <Newspaper size={17} />, language === 'hi' ? 'स्थानीय समाचार समीक्षा' : 'Local News Moderation', stats.pendingNewsCount, '#d97706')}
 
           <div style={{ fontSize: '0.7rem', fontWeight: 900, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.06em', padding: '0 8px', marginTop: 16, marginBottom: 8 }}>
-            Executive Services
+            {language === 'hi' ? 'कार्यकारी सेवाएं' : 'Executive Services'}
           </div>
 
           <button
@@ -1760,7 +1760,7 @@ export const AdminDashboard: React.FC = () => {
           >
             <Building2 size={17} color="#7c3aed" />
             <div style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              Municipal Console
+              {language === 'hi' ? 'नगर पालिका कंसोल' : 'Municipal Console'}
             </div>
             <ChevronRight size={13} color="#7c3aed" />
           </button>
@@ -1769,7 +1769,7 @@ export const AdminDashboard: React.FC = () => {
           {!loading && departments.length > 0 && (
             <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid #e6e2d8' }}>
               <div style={{ fontSize: '0.7rem', fontWeight: 900, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.06em', padding: '0 8px', marginBottom: 6 }}>
-                Portfolios
+                {language === 'hi' ? 'विभाग सूची' : 'Portfolios'}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                 {departments.map((dept) => (
@@ -1857,25 +1857,25 @@ export const AdminDashboard: React.FC = () => {
                     cursor: 'pointer',
                   }}
                 >
-                  <ArrowLeft size={13} /> Back to Hub
+                  <ArrowLeft size={13} /> {language === 'hi' ? 'हब पर लौटें' : 'Back to Hub'}
                 </button>
                 <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0f2531', display: 'flex', alignItems: 'center', gap: 5 }}>
                   <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#22c55e' }} />
                   {activeTab === 'complaints'
-                    ? (activeDept ? activeDept.name : 'All Complaints')
+                    ? (activeDept ? activeDept.name : (language === 'hi' ? 'सभी शिकायतें' : 'All Complaints'))
                     : activeTab === 'municipal'
-                    ? 'Municipal Console'
+                    ? (language === 'hi' ? 'नगर पालिका कंसोल' : 'Municipal Console')
                     : activeTab === 'departments_manage'
-                    ? 'Manage Departments'
+                    ? (language === 'hi' ? 'विभाग प्रबंधन' : 'Manage Departments')
                     : activeTab === 'users'
-                    ? 'User Directory'
+                    ? (language === 'hi' ? 'नागरिक निर्देशिका' : 'User Directory')
                     : activeTab === 'register'
-                    ? 'Register Staff'
+                    ? (language === 'hi' ? 'स्टाफ पंजीकरण' : 'Register Staff')
                     : activeTab === 'local_news'
-                    ? 'Local News'
+                    ? (language === 'hi' ? 'स्थानीय समाचार' : 'Local News')
                     : activeTab === 'staff_approvals'
-                    ? 'Staff Approvals & Directory'
-                    : 'Push Notifications'}
+                    ? (language === 'hi' ? 'स्टाफ अनुमोदन व निर्देशिका' : 'Staff Approvals & Directory')
+                    : (language === 'hi' ? 'पुश सूचनाएं' : 'Push Notifications')}
                 </div>
               </div>
             </div>
@@ -1902,14 +1902,22 @@ export const AdminDashboard: React.FC = () => {
             <AdminUserDirectory />
           ) : activeTab === 'register' ? (
             <div>
-              {sectionHeader(<UserPlus size={22} color="#146C94" />, 'Register Staff', 'Create new staff login credentials for municipal officers')}
+              {sectionHeader(
+                <UserPlus size={22} color="#146C94" />,
+                language === 'hi' ? 'स्टाफ पंजीकरण' : 'Register Staff',
+                language === 'hi' ? 'नगर पालिका अधिकारियों के लिए नए स्टाफ लॉगिन क्रेडेंशियल बनाएं' : 'Create new staff login credentials for municipal officers',
+              )}
               <AdminStaffRegistration onDone={() => {}} />
             </div>
           ) : activeTab === 'local_news' ? (
             <AdminNewsModeration />
           ) : activeTab === 'staff_approvals' ? (
             <div>
-              {sectionHeader(<ClipboardCheck size={22} color="#146C94" />, 'Staff Approvals & Directory', 'Review, verify, approve and manage municipal staff registrations')}
+              {sectionHeader(
+                <ClipboardCheck size={22} color="#146C94" />,
+                language === 'hi' ? 'स्टाफ अनुमोदन व निर्देशिका' : 'Staff Approvals & Directory',
+                language === 'hi' ? 'नगर पालिका स्टाफ आवेदनों की समीक्षा, सत्यापन और प्रबंधन करें' : 'Review, verify, approve and manage municipal staff registrations',
+              )}
               <StaffApprovals />
             </div>
           ) : activeTab === 'push_notifications' ? (
@@ -1937,10 +1945,14 @@ export const AdminDashboard: React.FC = () => {
                 )}
                 <div>
                   <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 900, color: '#0f2531' }}>
-                    {activeDept ? `${activeDept.name} Department` : 'All Municipal Complaints'}
+                    {activeDept
+                      ? `${activeDept.name} ${language === 'hi' ? 'विभाग' : 'Department'}`
+                      : (language === 'hi' ? 'सभी नगर पालिका शिकायतें' : 'All Municipal Complaints')}
                   </h2>
                   <p style={{ margin: 0, color: '#64748b', fontSize: '0.8rem' }}>
-                    {activeDept ? activeDept.description : 'Real-time grievance telemetry across Betul municipal areas'}
+                    {activeDept
+                      ? activeDept.description
+                      : (language === 'hi' ? 'बैतूल नगर क्षेत्रों में शिकायतों की लाइव स्थिति' : 'Real-time grievance telemetry across Betul municipal areas')}
                   </p>
                 </div>
               </div>

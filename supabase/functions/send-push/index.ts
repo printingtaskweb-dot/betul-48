@@ -5,12 +5,26 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-/* ── CORS headers ──────────────────────────────────────── */
-const corsHeaders = {
-  'Access-Control-Allow-Origin':  '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
+/* ── Origin-aware CORS headers ─────────────────────────── */
+function buildCorsHeaders(req: Request): Record<string, string> {
+  const origin = req.headers.get('Origin') || '';
+  const extraOrigin = (Deno.env.get('ALLOWED_ORIGIN') || '').trim();
+  const isAllowed =
+    origin === 'https://www.betulnagar.co.in' ||
+    origin === 'https://betulnagar.co.in' ||
+    origin === 'capacitor://localhost' ||
+    origin.startsWith('http://localhost') ||
+    origin.startsWith('http://127.0.0.1') ||
+    origin.endsWith('.vercel.app') ||
+    (extraOrigin.length > 0 && origin === extraOrigin);
+
+  return {
+    'Access-Control-Allow-Origin': isAllowed ? origin : 'https://www.betulnagar.co.in',
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    Vary: 'Origin',
+  };
+}
 
 /* ── Helper: create a signed JWT for Google OAuth2 ─────── */
 async function createJWT(serviceAccount: Record<string, string>): Promise<string> {
@@ -148,6 +162,7 @@ async function sendFCMMessage(
 
 /* ── Main handler ──────────────────────────────────────── */
 serve(async (req: Request) => {
+  const corsHeaders = buildCorsHeaders(req);
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
   }

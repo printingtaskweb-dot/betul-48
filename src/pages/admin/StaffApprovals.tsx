@@ -293,7 +293,9 @@ export default function StaffApprovals({ cityId = null }: Props) {
                   <p style={{ margin: 0, fontWeight: 800, fontSize: '0.95rem' }}>{r.full_name || t('Unnamed', 'बिना नाम')}</p>
                   <div style={{ marginTop: 4, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     <span style={S.badge}>
-                      {(r.designation_name || r.hierarchy_code || r.authority_role || '').replace(/_/g, ' ')}
+                      {hi && !r.designation_name
+                        ? roleLabel(r.hierarchy_code || r.authority_role || '')
+                        : (r.designation_name || r.hierarchy_code || r.authority_role || '').replace(/_/g, ' ')}
                     </span>
                     {r.staff_code && <span style={S.badge}>{r.staff_code}</span>}
                   </div>

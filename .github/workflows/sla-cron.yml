@@ -1,0 +1,35 @@
+name: Automated SLA Escalation & Job Queue Cron
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+jobs:
+  run-sla-worker:
+    name: Trigger Supabase SLA Escalation & System Jobs Worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Invoke sla-worker Edge Function
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SLA_WORKER_SECRET: ${{ secrets.SLA_WORKER_SECRET }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SLA_WORKER_SECRET" ]; then
+            echo "Skipping automated sla-worker trigger: configure VITE_SUPABASE_URL and SLA_WORKER_SECRET repository secrets."
+            exit 0
+          fi
+
+          RESPONSE_CODE=$(curl -sS -o response.json -w "%{http_code}" \
+            -X POST "${SUPABASE_URL%/}/functions/v1/sla-worker" \
+            -H "Content-Type: application/json" \
+            -H "x-cron-secret: ${SLA_WORKER_SECRET}" \
+            -d '{"action":"full_sweep","limit":50}')
+
+          cat response.json
+          echo ""
+          if [ "$RESPONSE_CODE" -lt 200 ] || [ "$RESPONSE_CODE" -ge 300 ]; then
+            echo "sla-worker failed with HTTP $RESPONSE_CODE"
+            exit 1
+          fi

@@ -21,6 +21,21 @@ interface Args {
   linkedDeptId: string | null | undefined;
 }
 
+/**
+ * Determines whether an active complaint has breached its SLA, honoring server-side
+ * pause flags and explicit `deadline_at` before falling back to age heuristics.
+ */
+export function isActiveComplaintOverdue(
+  c: Pick<ComplaintRecord, 'status' | 'sla_paused' | 'sla_breached' | 'deadline_at' | 'created_at'>,
+  nowMs: number,
+): boolean {
+  if (isDone(c.status)) return false;
+  if (c.sla_paused) return false;
+  if (c.sla_breached) return true;
+  if (c.deadline_at) return nowMs > new Date(c.deadline_at).getTime();
+  return (nowMs - new Date(c.created_at).getTime()) / 3_600_000 > 72;
+}
+
 export const useMunicipalMetrics = ({
   scopedComplaints,
   complaints,
@@ -45,10 +60,14 @@ export const useMunicipalMetrics = ({
         if (diffHours < 24) fastCount++;
         else if (diffHours <= 72) standardCount++;
         else overdueCount++;
+      } else if (c.sla_paused) {
+        standardCount++;
+      } else if (isActiveComplaintOverdue(c, now)) {
+        overdueCount++;
+      } else if (diffHours > 24) {
+        standardCount++;
       } else {
-        if (diffHours > 72) overdueCount++;
-        else if (diffHours > 24) standardCount++;
-        else fastCount++;
+        fastCount++;
       }
     });
     return { fastCount, standardCount, overdueCount };
@@ -63,10 +82,7 @@ export const useMunicipalMetrics = ({
         const res = comps.filter((c) => isDone(c.status)).length;
         const prog = comps.filter((c) => c.status === 'in_progress').length;
         const pend = comps.filter((c) => c.status === 'pending').length;
-        const overdue = comps.filter((c) => {
-          if (isDone(c.status)) return false;
-          return (now - new Date(c.created_at).getTime()) / 3_600_000 > 72;
-        }).length;
+        const overdue = comps.filter((c) => isActiveComplaintOverdue(c, now)).length;
         const head =
           staff.find(
             (s) =>

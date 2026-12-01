@@ -2,6 +2,7 @@ import { GoogleIcon } from '../common/GoogleIcon';
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import { getTier, roleLabel } from '../../lib/hierarchy';
+import { useAuth } from '../../contexts/AuthContext';
 import {
   Search, Phone, Mail, MapPin, FileText, Copy, Check, X, Filter, RefreshCw,
 } from 'lucide-react';
@@ -48,19 +49,23 @@ const metricPill: React.CSSProperties = {
 
 const PAGE_SIZE = 100;
 
-const ROLE_FILTERS = [
-  { key: 'all', label: 'All Users' },
-  { key: 'citizen', label: 'Citizens' },
-  { key: 'admin', label: 'Commissioners / Admin' },
-  { key: 'deputy', label: 'Deputy Comm / Verifier' },
-  { key: 'head', label: 'Dept Heads' },
-  { key: 'control', label: 'Area Officers / Control' },
-  { key: 'supervisor', label: 'Supervisors' },
-  { key: 'field', label: 'Field Employees' },
-  { key: 'viewer', label: 'Viewers' },
+const ROLE_FILTERS: { key: string; en: string; hi: string }[] = [
+  { key: 'all', en: 'All Users', hi: 'सभी उपयोगकर्ता' },
+  { key: 'citizen', en: 'Citizens', hi: 'नागरिक' },
+  { key: 'admin', en: 'Commissioners / Admin', hi: 'आयुक्त / एडमिन' },
+  { key: 'deputy', en: 'Deputy Comm / Verifier', hi: 'उपायुक्त / सत्यापन अधिकारी' },
+  { key: 'head', en: 'Dept Heads', hi: 'विभाग प्रमुख' },
+  { key: 'control', en: 'Area Officers / Control', hi: 'क्षेत्र / कंट्रोल अधिकारी' },
+  { key: 'supervisor', en: 'Supervisors', hi: 'पर्यवेक्षक' },
+  { key: 'field', en: 'Field Employees', hi: 'मैदानी कर्मचारी' },
+  { key: 'viewer', en: 'Viewers', hi: 'दर्शक' },
 ];
 
 export const AdminUserDirectory: React.FC = () => {
+  const { language } = useAuth();
+  const hi = language === 'hi';
+  const t = (en: string, hiText: string) => (hi ? hiText : en);
+
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -118,7 +123,9 @@ export const AdminUserDirectory: React.FC = () => {
     }
   };
 
-  useEffect(() => { fetchUsers(0, false); }, []);
+  useEffect(() => {
+    void fetchUsers(0, false);
+  }, []);
 
   const handleCopy = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
@@ -132,13 +139,11 @@ export const AdminUserDirectory: React.FC = () => {
     setUserComplaints([]);
     try {
       let query = supabase.from('complaints').select('id, ticket_number, description, status, created_at, address');
-
       if (user.phone) {
         query = query.or(`created_by.eq.${user.id},citizen_phone.eq.${user.phone}`);
       } else {
         query = query.eq('created_by', user.id);
       }
-
       const { data, error } = await query.order('created_at', { ascending: false }).limit(25);
       if (!error && data) setUserComplaints(data);
     } catch (err) {
@@ -148,7 +153,6 @@ export const AdminUserDirectory: React.FC = () => {
     }
   };
 
-  // Filter users (role filter follows the same hierarchy used for task assignment)
   const filteredUsers = users.filter((u) => {
     const q = searchQuery.toLowerCase().trim();
     const matchesSearch =
@@ -182,23 +186,27 @@ export const AdminUserDirectory: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Header & stats */}
       <div style={{
         background: 'var(--theme-component, #d9d9d9)', borderRadius: 'var(--radius-lg)', padding: '16px 20px',
         border: BORDER, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16,
       }}>
         <div>
-          <h2 style={{ margin: '0 0 4px', fontSize: '1.2rem', fontWeight: 900, color: 'var(--gray-900)' }}>User & Staff Directory</h2>
+          <h2 style={{ margin: '0 0 4px', fontSize: '1.2rem', fontWeight: 900, color: 'var(--gray-900)' }}>
+            {t('User & Staff Directory', 'उपयोगकर्ता और स्टाफ निर्देशिका')}
+          </h2>
           <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--gray-600)' }}>
-            Search citizens and officers by Name, Mobile, Email, Staff Code, or Ward.
+            {t(
+              'Search citizens and officers by Name, Mobile, Email, Staff Code, or Ward.',
+              'नाम, मोबाइल, ईमेल, स्टाफ आईडी या वार्ड से नागरिकों और अधिकारियों को खोजें।',
+            )}
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <span style={metricPill}>Total: {totalCount}</span>
-            <span style={metricPill}>Staff: {staffCount}</span>
-            <span style={metricPill}>Citizens: {citizenCount}</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <span style={metricPill}>{t('Total', 'कुल')}: {totalCount}</span>
+            <span style={metricPill}>{t('Staff', 'स्टाफ')}: {staffCount}</span>
+            <span style={metricPill}>{t('Citizens', 'नागरिक')}: {citizenCount}</span>
           </div>
           <button
             onClick={() => void fetchUsers(0, false)}
@@ -208,12 +216,11 @@ export const AdminUserDirectory: React.FC = () => {
               fontSize: '0.8rem', fontWeight: 700,
             }}
           >
-            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Refresh
+            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> {t('Refresh', 'रिफ्रेश')}
           </button>
         </div>
       </div>
 
-      {/* Search & role filters */}
       <div style={{
         background: 'var(--theme-component, #d9d9d9)', borderRadius: 'var(--radius-lg)', padding: '14px 16px',
         border: BORDER, display: 'flex', flexDirection: 'column', gap: 12,
@@ -224,7 +231,10 @@ export const AdminUserDirectory: React.FC = () => {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by User Name, Mobile Number, Email, Staff ID, or Ward..."
+            placeholder={t(
+              'Search by User Name, Mobile Number, Email, Staff ID, or Ward...',
+              'नाम, मोबाइल नंबर, ईमेल, स्टाफ आईडी या वार्ड से खोजें...',
+            )}
             style={{
               width: '100%', padding: '11px 16px 11px 42px', borderRadius: 'var(--radius-md)',
               border: BORDER, background: 'var(--theme-bg, #F6F1F1)', fontSize: '0.88rem',
@@ -244,7 +254,7 @@ export const AdminUserDirectory: React.FC = () => {
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
           <span style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--gray-600)', marginRight: 4 }}>
             <Filter size={13} style={{ display: 'inline', marginRight: 4 }} />
-            Role Filter:
+            {t('Role Filter:', 'भूमिका फ़िल्टर:')}
           </span>
           {ROLE_FILTERS.map((r) => (
             <button
@@ -258,13 +268,12 @@ export const AdminUserDirectory: React.FC = () => {
                 fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer',
               }}
             >
-              {r.label}
+              {hi ? r.hi : r.en}
             </button>
           ))}
         </div>
       </div>
 
-      {/* Users list */}
       {loading ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {[1, 2, 3, 4].map((n) => (
@@ -276,17 +285,21 @@ export const AdminUserDirectory: React.FC = () => {
           background: 'var(--theme-component, #d9d9d9)', borderRadius: 'var(--radius-lg)', padding: '36px 20px',
           textAlign: 'center', border: '1.5px dashed var(--theme-component-border, #bfbfbf)',
         }}>
-          <div style={{ fontSize: '2.2rem', marginBottom: 8 }}></div>
-          <h4 style={{ margin: '0 0 4px', fontWeight: 800, color: 'var(--gray-900)' }}>No users found</h4>
+          <h4 style={{ margin: '0 0 4px', fontWeight: 800, color: 'var(--gray-900)' }}>
+            {t('No users found', 'कोई उपयोगकर्ता नहीं मिला')}
+          </h4>
           <p style={{ margin: 0, color: 'var(--gray-600)', fontSize: '0.84rem' }}>
-            No user matching "{searchQuery}" under the selected role filter.
+            {t(
+              `No user matching "${searchQuery}" under the selected role filter.`,
+              `चयनित फ़िल्टर में "${searchQuery}" से मेल खाता कोई उपयोगकर्ता नहीं है।`,
+            )}
           </p>
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {filteredUsers.map((u) => {
             const isStaff = !!u.role && u.role !== 'citizen';
-            const tier = u.is_admin ? 0 : getTier(u.role);
+            const tier = u.is_admin ? 0 : getTier(u.role, u.hierarchy_code, u.authority_role);
             const isHead = tier <= 1 && isStaff;
 
             return (
@@ -298,7 +311,6 @@ export const AdminUserDirectory: React.FC = () => {
                   justifyContent: 'space-between', gap: 14, boxShadow: 'var(--shadow-sm)',
                 }}
               >
-                {/* Info */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 260 }}>
                   <div style={{
                     width: 44, height: 44, borderRadius: '50%',
@@ -312,7 +324,7 @@ export const AdminUserDirectory: React.FC = () => {
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       <span style={{ fontWeight: 800, fontSize: '0.96rem', color: 'var(--gray-900)' }}>
-                        {u.full_name || 'Unnamed Citizen'}
+                        {u.full_name || t('Unnamed Citizen', 'बिना नाम नागरिक')}
                       </span>
                       <span style={{
                         background: isHead ? PRIMARY : isStaff ? 'rgba(102,0,51,0.15)' : 'var(--theme-bg, #F6F1F1)',
@@ -320,7 +332,7 @@ export const AdminUserDirectory: React.FC = () => {
                         border: '1px solid var(--theme-component-border, #bfbfbf)',
                         borderRadius: 'var(--radius-full)', padding: '1px 8px', fontSize: '0.7rem', fontWeight: 800,
                       }}>
-                        {u.is_admin ? roleLabel('admin', 'en') : isStaff ? roleLabel(u.role, 'en') : 'Citizen'}
+                        {u.is_admin ? roleLabel('admin', language) : isStaff ? roleLabel(u.hierarchy_code || u.role, language) : t('Citizen', 'नागरिक')}
                       </span>
                     </div>
 
@@ -339,7 +351,6 @@ export const AdminUserDirectory: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Dept / code / ward */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
                   {u.department && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.78rem', fontWeight: 700, color: 'var(--gray-800)' }}>
@@ -351,35 +362,35 @@ export const AdminUserDirectory: React.FC = () => {
                   {u.staff_code && (
                     <button
                       onClick={() => handleCopy(u.staff_code!, u.id)}
-                      title="Click to copy Staff ID"
+                      title={t('Click to copy Staff ID', 'स्टाफ आईडी कॉपी करें')}
                       style={{
                         background: 'var(--theme-bg, #F6F1F1)', border: '1px solid var(--theme-component-border, #bfbfbf)',
                         borderRadius: 'var(--radius-sm)', padding: '3px 8px', cursor: 'pointer',
                         display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.74rem', fontWeight: 700, color: PRIMARY,
                       }}
                     >
-                      <span>ID: {u.staff_code}</span>
+                      <span>{t('ID', 'आईडी')}: {u.staff_code}</span>
                       {copiedId === u.id ? <Check size={12} /> : <Copy size={12} />}
                     </button>
                   )}
 
                   {u.ward_number && (
                     <span style={{ fontSize: '0.76rem', color: 'var(--gray-600)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                      <MapPin size={12} /> Ward {u.ward_number}
+                      <MapPin size={12} /> {t('Ward', 'वार्ड')} {u.ward_number}
                     </span>
                   )}
                 </div>
 
                 <div>
                   <button
-                    onClick={() => openUserComplaints(u)}
+                    onClick={() => void openUserComplaints(u)}
                     style={{
                       background: 'var(--primary-gradient)', color: '#fff', border: 'none', borderRadius: 'var(--radius-sm)',
                       padding: '7px 12px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6,
                       fontSize: '0.78rem', fontWeight: 800, boxShadow: 'var(--shadow-sm)',
                     }}
                   >
-                    <FileText size={13} /> View Activity
+                    <FileText size={13} /> {t('View Activity', 'गतिविधि देखें')}
                   </button>
                 </div>
               </div>
@@ -395,11 +406,14 @@ export const AdminUserDirectory: React.FC = () => {
           background: 'var(--theme-bg, #F6F1F1)', border: '1px solid var(--theme-component-border, #bfbfbf)',
         }}>
           <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--gray-700)' }}>
-            Showing {filteredUsers.length} filtered ({users.length} loaded{totalUserCount != null ? ` of ${totalUserCount}` : ''})
+            {t(
+              `Showing ${filteredUsers.length} filtered (${users.length} loaded${totalUserCount != null ? ` of ${totalUserCount}` : ''})`,
+              `${filteredUsers.length} फ़िल्टर परिणाम (${users.length} लोड${totalUserCount != null ? ` / कुल ${totalUserCount}` : ''})`,
+            )}
           </span>
           {hasMore && (
             <button
-              onClick={() => fetchUsers(users.length, true)}
+              onClick={() => void fetchUsers(users.length, true)}
               disabled={loadingMore}
               style={{
                 background: 'var(--primary-gradient)', color: '#fff', border: 'none',
@@ -407,13 +421,12 @@ export const AdminUserDirectory: React.FC = () => {
                 fontSize: '0.78rem', fontWeight: 800, opacity: loadingMore ? 0.7 : 1,
               }}
             >
-              {loadingMore ? 'Loading more…' : 'Load Next 100 Users'}
+              {loadingMore ? t('Loading more…', 'और लोड हो रहा है…') : t('Load Next 100 Users', 'अगले 100 उपयोगकर्ता लोड करें')}
             </button>
           )}
         </div>
       )}
 
-      {/* User complaints modal */}
       {selectedUser && (
         <div
           style={{
@@ -433,10 +446,10 @@ export const AdminUserDirectory: React.FC = () => {
             }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
-                  Activity: {selectedUser.full_name || selectedUser.email || 'User'}
+                  {t('Activity:', 'गतिविधि:')} {selectedUser.full_name || selectedUser.email || t('User', 'उपयोगकर्ता')}
                 </h3>
                 <p style={{ margin: 0, fontSize: '0.74rem', color: 'rgba(255,255,255,0.8)' }}>
-                  Complaints filed or handled by this user
+                  {t('Complaints filed or handled by this user', 'इस उपयोगकर्ता द्वारा दर्ज या निस्तारित शिकायतें')}
                 </p>
               </div>
               <button
@@ -453,24 +466,28 @@ export const AdminUserDirectory: React.FC = () => {
                 border: '1px solid var(--theme-component-border, #bfbfbf)', padding: '12px 14px', marginBottom: 16,
                 display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: '0.78rem',
               }}>
-                <div><b>Phone:</b> {selectedUser.phone || 'N/A'}</div>
-                <div><b>Email:</b> {selectedUser.email || 'N/A'}</div>
-                <div><b>Role:</b> {selectedUser.is_admin ? roleLabel('admin', 'en') : selectedUser.role ? roleLabel(selectedUser.role, 'en') : 'Citizen'}</div>
-                <div><b>Staff Code:</b> {selectedUser.staff_code || 'N/A'}</div>
+                <div><b>{t('Phone', 'फोन')}:</b> {selectedUser.phone || 'N/A'}</div>
+                <div><b>{t('Email', 'ईमेल')}:</b> {selectedUser.email || 'N/A'}</div>
+                <div><b>{t('Role', 'भूमिका')}:</b> {selectedUser.is_admin ? roleLabel('admin', language) : selectedUser.role ? roleLabel(selectedUser.hierarchy_code || selectedUser.role, language) : t('Citizen', 'नागरिक')}</div>
+                <div><b>{t('Staff Code', 'स्टाफ कोड')}:</b> {selectedUser.staff_code || 'N/A'}</div>
               </div>
 
               <h4 style={{ margin: '0 0 10px', fontSize: '0.9rem', fontWeight: 800, color: 'var(--gray-900)' }}>
-                Registered Complaints ({userComplaints.length})
+                {t('Registered Complaints', 'पंजीकृत शिकायतें')} ({userComplaints.length})
               </h4>
 
               {loadingComplaints ? (
-                <div style={{ textAlign: 'center', padding: 20, color: 'var(--gray-600)' }}>Loading complaints...</div>
+                <div style={{ textAlign: 'center', padding: 20, color: 'var(--gray-600)' }}>
+                  {t('Loading complaints...', 'शिकायतें लोड हो रही हैं...')}
+                </div>
               ) : userComplaints.length === 0 ? (
                 <div style={{
                   background: 'var(--theme-bg, #F6F1F1)', borderRadius: 'var(--radius-md)', padding: '24px 16px',
                   textAlign: 'center', border: '1.5px dashed var(--theme-component-border, #bfbfbf)',
                 }}>
-                  <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--gray-600)' }}>No complaints recorded for this user yet.</p>
+                  <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--gray-600)' }}>
+                    {t('No complaints recorded for this user yet.', 'इस उपयोगकर्ता की कोई शिकायत दर्ज नहीं है।')}
+                  </p>
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -501,7 +518,7 @@ export const AdminUserDirectory: React.FC = () => {
                           </p>
                         </div>
                         <span style={{ fontSize: '0.72rem', color: 'var(--gray-500)', whiteSpace: 'nowrap' }}>
-                          {new Date(c.created_at).toLocaleDateString()}
+                          {new Date(c.created_at).toLocaleDateString(hi ? 'hi-IN' : 'en-IN')}
                         </span>
                       </div>
                     );

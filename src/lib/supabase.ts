@@ -73,6 +73,10 @@ export interface Complaint {
   sla_paused?: boolean | null;
   sla_paused_at?: string | null;
   total_pause_duration_minutes?: number | null;
+  sla_breached?: boolean | null;
+  sla_breached_at?: string | null;
+  escalation_level?: number | null;
+  last_escalated_at?: string | null;
   rework_count?: number | null;
   closed_at?: string | null;
   reopen_eligible_until?: string | null;

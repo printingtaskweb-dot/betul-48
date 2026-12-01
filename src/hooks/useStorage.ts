@@ -49,6 +49,10 @@ export function useStorage() {
       options?.onProgress
     );
 
+    // Attach user's JWT session token when authenticated, falling back cleanly for guest complaints
+    const { data: sessionData } = await supabase.auth.getSession();
+    const bearerToken = sessionData.session?.access_token || supabaseAnonKey;
+
     // Try native XMLHttpRequest to get genuine byte-level upload progress
     const tryXhrUpload = (): Promise<boolean> => {
       return new Promise((resolve) => {
@@ -57,7 +61,7 @@ export function useStorage() {
           const targetUrl = `${supabaseUrl}/storage/v1/object/complaint-photos/${filePath}`;
           xhr.open('POST', targetUrl);
           xhr.setRequestHeader('apikey', supabaseAnonKey);
-          xhr.setRequestHeader('Authorization', `Bearer ${supabaseAnonKey}`);
+          xhr.setRequestHeader('Authorization', `Bearer ${bearerToken}`);
           xhr.setRequestHeader('x-upsert', 'false');
 
           xhr.upload.onprogress = (e) => {
