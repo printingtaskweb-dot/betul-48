@@ -1,10 +1,11 @@
-import React, { useMemo } from 'react';
-import { X, Briefcase, MapPin, Navigation } from 'lucide-react';
-import { card, field, primaryBtn } from '../styles';
+import React, { useMemo, useState } from 'react';
+import { X, Briefcase, MapPin, Navigation, PauseCircle, PlayCircle } from 'lucide-react';
+import { card, field, primaryBtn, outlineBtn } from '../styles';
 import { BORDER } from '../constants';
 import { isDone } from '../utils/statusStyle';
-import { canAllotComplaint } from '../../../../lib/hierarchy';
+import { canAllotComplaint, getTier } from '../../../../lib/hierarchy';
 import { maskPhoneNumber } from '../../../../lib/roleDefinitions';
+import { supabase } from '../../../../lib/supabase';
 import type { StaffMember, Viewer } from '../../../../lib/hierarchy';
 import { findWardForPoint, type Ward } from '../../../../lib/wardTypes';
 import type { ComplaintRecord } from '../types';
@@ -19,10 +20,11 @@ interface Props {
   viewer: Viewer;
   onClose: () => void;
   onAllot: () => void;
+  onUpdated?: () => void;
 }
 
 export const ComplaintDetailModal: React.FC<Props> = ({
-  detail, wards, staffById, viewer, onClose, onAllot,
+  detail, wards, staffById, viewer, onClose, onAllot, onUpdated,
 }) => {
   const effectiveWards = useMemo(
     () => mergeWithOfficialBetulWards(wards, true),
@@ -34,6 +36,62 @@ export const ComplaintDetailModal: React.FC<Props> = ({
       : null;
   const ward = detail.ward || effectiveWards.find((item) => item.id === detail.ward_id) || geoWard;
   const assignedStaff = detail.assignee || (detail.assigned_to ? staffById[detail.assigned_to] : null);
+  const [slaBusy, setSlaBusy] = useState(false);
+  const [slaPaused, setSlaPaused] = useState(Boolean(detail.sla_paused));
+  const [slaMsg, setSlaMsg] = useState<string | null>(null);
+
+  const canManageSla = Boolean(
+    viewer.is_admin ||
+      getTier(viewer.role, viewer.hierarchy_code, viewer.authority_role) <= 2,
+  );
+
+  const extraPhotos = (detail.photo_urls || []).filter(
+    (u) => u && u !== detail.photo_url,
+  );
+
+  const toggleSlaPause = async () => {
+    setSlaBusy(true);
+    setSlaMsg(null);
+    const nextPaused = !slaPaused;
+    try {
+      const nowIso = new Date().toISOString();
+      const patch: Record<string, unknown> = {
+        sla_paused: nextPaused,
+        updated_at: nowIso,
+      };
+      if (nextPaused) {
+        patch.sla_paused_at = nowIso;
+      } else {
+        let extraMins = 0;
+        if (detail.sla_paused_at) {
+          extraMins = Math.max(
+            0,
+            Math.round((Date.now() - new Date(detail.sla_paused_at).getTime()) / 60000),
+          );
+        }
+        patch.sla_paused_at = null;
+        patch.total_pause_duration_minutes = (detail.total_pause_duration_minutes || 0) + extraMins;
+        if (detail.deadline_at && extraMins > 0) {
+          patch.deadline_at = new Date(
+            new Date(detail.deadline_at).getTime() + extraMins * 60000,
+          ).toISOString();
+        }
+      }
+
+      const { error } = await supabase
+        .from('complaints')
+        .update(patch)
+        .eq('id', detail.id);
+      if (error) throw error;
+      setSlaPaused(nextPaused);
+      setSlaMsg(nextPaused ? 'SLA timer paused.' : 'SLA timer resumed.');
+      onUpdated?.();
+    } catch (err: any) {
+      setSlaMsg(err?.message || 'SLA pause update failed (check DB columns).');
+    } finally {
+      setSlaBusy(false);
+    }
+  };
 
   return (
   <div
@@ -78,6 +136,19 @@ export const ComplaintDetailModal: React.FC<Props> = ({
             style={{ width: '100%', maxHeight: 240, objectFit: 'cover', borderRadius: 8, border: BORDER }}
           />
         )}
+        {extraPhotos.length > 0 && (
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {extraPhotos.map((url, idx) => (
+              <a key={idx} href={url} target="_blank" rel="noreferrer">
+                <img
+                  src={url}
+                  alt={`Additional Evidence ${idx + 2}`}
+                  style={{ width: 84, height: 64, objectFit: 'cover', borderRadius: 8, border: BORDER }}
+                />
+              </a>
+            ))}
+          </div>
+        )}
 
         <div style={{ ...field, lineHeight: 1.5, background: '#faf9f6' }}>
           <b>Description:</b>
@@ -105,6 +176,18 @@ export const ComplaintDetailModal: React.FC<Props> = ({
           </div>
           <div><b>Registered:</b> {new Date(detail.created_at).toLocaleString()}</div>
           <div><b>Last updated:</b> {detail.updated_at ? new Date(detail.updated_at).toLocaleString() : 'N/A'}</div>
+          <div>
+            <b>SLA Deadline:</b> {detail.deadline_at ? new Date(detail.deadline_at).toLocaleString() : 'Default 48h'}
+            {slaPaused && (
+              <span style={{ marginLeft: 6, padding: '1px 6px', borderRadius: 999, background: '#fef3c7', color: '#92400e', fontWeight: 800, fontSize: '0.7rem' }}>
+                PAUSED
+              </span>
+            )}
+          </div>
+          <div>
+            <b>Rework cycles:</b> {detail.rework_count || 0}
+            {detail.closed_at && <span style={{ marginLeft: 8, color: '#475569' }}>· Closed {new Date(detail.closed_at).toLocaleDateString()}</span>}
+          </div>
           {detail.address && <div style={{ gridColumn: 'span 2' }}><b>Address:</b> {detail.address}</div>}
           {ward && (
             <div>
@@ -127,6 +210,32 @@ export const ComplaintDetailModal: React.FC<Props> = ({
             <b>Assigned at:</b> {detail.assigned_at ? new Date(detail.assigned_at).toLocaleString() : 'N/A'}
           </div>
         </div>
+
+        {canManageSla && !isDone(detail.status) && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, padding: '10px 12px', borderRadius: 10, background: '#f8fafc', border: BORDER }}>
+            <div style={{ fontSize: '0.78rem', color: '#334155', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
+              {slaPaused ? <PauseCircle size={15} color="#b45309" /> : <PlayCircle size={15} color="#0f766e" />}
+              <span>{slaPaused ? 'SLA Clock is currently paused (extends deadline on resume).' : 'SLA Clock is running normally.'}</span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <button
+                type="button"
+                disabled={slaBusy}
+                onClick={toggleSlaPause}
+                style={{
+                  ...outlineBtn,
+                  background: slaPaused ? '#ecfdf5' : '#fffbeb',
+                  color: slaPaused ? '#047857' : '#b45309',
+                  borderColor: slaPaused ? '#a7f3d0' : '#fde68a',
+                }}
+              >
+                {slaPaused ? <PlayCircle size={13} /> : <PauseCircle size={13} />}
+                {slaBusy ? 'Updating…' : slaPaused ? 'Resume SLA' : 'Pause SLA'}
+              </button>
+              {slaMsg && <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#0f766e' }}>{slaMsg}</span>}
+            </div>
+          </div>
+        )}
 
         {detail.latitude != null && detail.longitude != null && (
           <div style={{ ...field, background: '#faf9f6', padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>

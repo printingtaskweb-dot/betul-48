@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Building2, Server, ShieldAlert, RefreshCw, Plus, CheckCircle2, AlertTriangle, Clock, Activity, Database, Lock, Home as HomeIcon, User, LogOut, ShieldCheck } from 'lucide-react';
+import { Building2, Server, ShieldAlert, RefreshCw, Plus, CheckCircle2, AlertTriangle, Clock, Activity, Database, Lock, Home as HomeIcon, User, LogOut, ShieldCheck, Edit3, Power } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { RoleGuard } from '../../components/auth/RoleGuard';
@@ -37,16 +37,31 @@ interface FailedJob {
   created_at: string;
 }
 
+interface PlatformHealthStats {
+  dbLatencyMs: number | null;
+  totalComplaints: number;
+  photoComplaints: number;
+  pushDevices: number;
+  pendingJobs: number;
+}
+
 const PlatformOwnerDashboardContent: React.FC = () => {
   const { user, profile, signOut } = useAuth();
   const navigate = useNavigate();
   const [tenants, setTenants] = useState<MunicipalityTenant[]>([]);
   const [supportRequests, setSupportRequests] = useState<SupportAccessRequest[]>([]);
   const [failedJobs, setFailedJobs] = useState<FailedJob[]>([]);
+  const [healthStats, setHealthStats] = useState<PlatformHealthStats>({
+    dbLatencyMs: null,
+    totalComplaints: 0,
+    photoComplaints: 0,
+    pushDevices: 0,
+    pendingJobs: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'tenants' | 'support' | 'health'>('tenants');
 
-  // New Tenant Form
+  // New / Edit Tenant Forms
   const [showAddTenant, setShowAddTenant] = useState(false);
   const [newTenant, setNewTenant] = useState({
     name: '',
@@ -56,37 +71,53 @@ const PlatformOwnerDashboardContent: React.FC = () => {
     timezone: 'Asia/Kolkata',
     adminEmail: '',
   });
+  const [editingTenantId, setEditingTenantId] = useState<string | null>(null);
+  const [editTenantForm, setEditTenantForm] = useState({
+    name: '',
+    state: 'Madhya Pradesh',
+    district: '',
+    timezone: 'Asia/Kolkata',
+  });
+  const [busyActionId, setBusyActionId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
+    const t0 = performance.now();
     try {
-      // 1. Fetch Municipalities
-      const { data: citiesData } = await supabase
-        .from('cities')
-        .select('*')
-        .order('created_at', { ascending: false });
-      if (citiesData) setTenants(citiesData as MunicipalityTenant[]);
+      // 1. Fetch Municipalities & live telemetry counts
+      const [
+        citiesRes,
+        supportRes,
+        failedRes,
+        totalComplaintsRes,
+        photoComplaintsRes,
+        tokensRes,
+        pendingJobsRes,
+      ] = await Promise.all([
+        supabase.from('cities').select('*').order('created_at', { ascending: false }),
+        supabase.from('platform_support_access_requests').select('*').order('created_at', { ascending: false }).limit(20),
+        supabase.from('system_jobs').select('*').eq('status', 'failed').order('created_at', { ascending: false }).limit(10),
+        supabase.from('complaints').select('id', { count: 'exact', head: true }),
+        supabase.from('complaints').select('id', { count: 'exact', head: true }).not('photo_url', 'is', null),
+        supabase.from('fcm_tokens').select('id', { count: 'exact', head: true }),
+        supabase.from('system_jobs').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+      ]);
 
-      // 2. Fetch Support Requests (graceful fallback if table not yet created)
-      const { data: supportData } = await supabase
-        .from('platform_support_access_requests')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(10);
-      if (supportData) setSupportRequests(supportData as SupportAccessRequest[]);
-
-      // 3. Fetch System Jobs / Failed Jobs (graceful fallback)
-      const { data: jobsData } = await supabase
-        .from('system_jobs')
-        .select('*')
-        .eq('status', 'failed')
-        .order('created_at', { ascending: false })
-        .limit(10);
-      if (jobsData) setFailedJobs(jobsData as FailedJob[]);
+      const latencyMs = Math.max(1, Math.round(performance.now() - t0));
+      if (citiesRes.data) setTenants(citiesRes.data as MunicipalityTenant[]);
+      if (supportRes.data) setSupportRequests(supportRes.data as SupportAccessRequest[]);
+      if (failedRes.data) setFailedJobs(failedRes.data as FailedJob[]);
+      setHealthStats({
+        dbLatencyMs: latencyMs,
+        totalComplaints: totalComplaintsRes.count || 0,
+        photoComplaints: photoComplaintsRes.count || 0,
+        pushDevices: tokensRes.count || 0,
+        pendingJobs: pendingJobsRes.count || 0,
+      });
     } catch {
-      // Fallback
+      // Fallback safely when optional diagnostic tables are absent
     } finally {
       setLoading(false);
     }
@@ -113,7 +144,10 @@ const PlatformOwnerDashboardContent: React.FC = () => {
       ]);
       if (error) throw error;
 
-      setMessage({ type: 'success', text: `Municipality "${newTenant.name}" onboarded successfully! Admin invitation sent.` });
+      setMessage({
+        type: 'success',
+        text: `Municipality "${newTenant.name}" onboarded. Use Admin -> Register Staff to create officer accounts for this city.`,
+      });
       setShowAddTenant(false);
       setNewTenant({ name: '', slug: '', state: 'Madhya Pradesh', district: '', timezone: 'Asia/Kolkata', adminEmail: '' });
       fetchData();
@@ -122,6 +156,79 @@ const PlatformOwnerDashboardContent: React.FC = () => {
       setMessage({ type: 'error', text: errMsg });
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleSaveTenantEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingTenantId) return;
+    setBusyActionId(editingTenantId);
+    setMessage(null);
+    try {
+      const { error } = await supabase
+        .from('cities')
+        .update({
+          name: editTenantForm.name.trim(),
+          state: editTenantForm.state.trim() || null,
+          district: editTenantForm.district.trim() || null,
+          timezone: editTenantForm.timezone.trim() || 'Asia/Kolkata',
+        })
+        .eq('id', editingTenantId);
+      if (error) throw error;
+      setMessage({ type: 'success', text: `Updated municipality "${editTenantForm.name}".` });
+      setEditingTenantId(null);
+      await fetchData();
+    } catch (err: unknown) {
+      setMessage({ type: 'error', text: err instanceof Error ? err.message : 'Failed to update municipality' });
+    } finally {
+      setBusyActionId(null);
+    }
+  };
+
+  const handleToggleTenantActive = async (tenant: MunicipalityTenant) => {
+    setBusyActionId(tenant.id);
+    setMessage(null);
+    try {
+      const nextActive = !tenant.is_active;
+      const { error } = await supabase
+        .from('cities')
+        .update({ is_active: nextActive })
+        .eq('id', tenant.id);
+      if (error) throw error;
+      setMessage({
+        type: 'success',
+        text: `${tenant.name} is now ${nextActive ? 'active' : 'suspended'}.`,
+      });
+      await fetchData();
+    } catch (err: unknown) {
+      setMessage({ type: 'error', text: err instanceof Error ? err.message : 'Failed to update status' });
+    } finally {
+      setBusyActionId(null);
+    }
+  };
+
+  const handleSupportDecision = async (req: SupportAccessRequest, decision: 'approved' | 'revoked') => {
+    setBusyActionId(req.id);
+    setMessage(null);
+    try {
+      const expiresAt =
+        decision === 'approved'
+          ? new Date(Date.now() + Math.max(1, req.duration_hours || 12) * 3_600_000).toISOString()
+          : new Date().toISOString();
+      const { error } = await supabase
+        .from('platform_support_access_requests')
+        .update({ status: decision, expires_at: expiresAt })
+        .eq('id', req.id);
+      if (error) throw error;
+      setMessage({
+        type: 'success',
+        text: decision === 'approved' ? `Support access approved for ${req.duration_hours || 12}h.` : 'Support access revoked.',
+      });
+      await fetchData();
+    } catch (err: unknown) {
+      setMessage({ type: 'error', text: err instanceof Error ? err.message : 'Failed to update support request' });
+    } finally {
+      setBusyActionId(null);
     }
   };
 
@@ -375,25 +482,127 @@ const PlatformOwnerDashboardContent: React.FC = () => {
                     <div><b>Timezone:</b> {t.timezone || 'Asia/Kolkata (IST)'}</div>
                     <div><b>Onboarded:</b> {new Date(t.created_at).toLocaleDateString()}</div>
                   </div>
-                  <div style={{ display: 'flex', gap: 8, borderTop: '1px solid #f1f5f9', paddingTop: 12 }}>
-                    <a
-                      href={`/municipal/dashboard`}
-                      style={{
-                        flex: 1,
-                        textAlign: 'center',
-                        background: '#f8fafc',
-                        border: '1px solid #cbd5e1',
-                        borderRadius: 6,
-                        padding: '6px 12px',
-                        fontSize: '0.8rem',
-                        fontWeight: 700,
-                        color: '#1e293b',
-                        textDecoration: 'none',
-                      }}
-                    >
-                      Municipal View
-                    </a>
-                  </div>
+                  {editingTenantId === t.id ? (
+                    <form onSubmit={handleSaveTenantEdit} style={{ borderTop: '1px solid #f1f5f9', paddingTop: 12, display: 'grid', gap: 8 }}>
+                      <input
+                        required
+                        type="text"
+                        value={editTenantForm.name}
+                        onChange={(e) => setEditTenantForm({ ...editTenantForm, name: e.target.value })}
+                        placeholder="Municipality Name"
+                        style={{ width: '100%', padding: '7px 10px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: '0.8rem', boxSizing: 'border-box' }}
+                      />
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                        <input
+                          type="text"
+                          value={editTenantForm.state}
+                          onChange={(e) => setEditTenantForm({ ...editTenantForm, state: e.target.value })}
+                          placeholder="State"
+                          style={{ width: '100%', padding: '7px 10px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: '0.8rem', boxSizing: 'border-box' }}
+                        />
+                        <input
+                          type="text"
+                          value={editTenantForm.district}
+                          onChange={(e) => setEditTenantForm({ ...editTenantForm, district: e.target.value })}
+                          placeholder="District"
+                          style={{ width: '100%', padding: '7px 10px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: '0.8rem', boxSizing: 'border-box' }}
+                        />
+                      </div>
+                      <input
+                        type="text"
+                        value={editTenantForm.timezone}
+                        onChange={(e) => setEditTenantForm({ ...editTenantForm, timezone: e.target.value })}
+                        placeholder="Timezone"
+                        style={{ width: '100%', padding: '7px 10px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: '0.8rem', boxSizing: 'border-box' }}
+                      />
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button
+                          type="submit"
+                          disabled={busyActionId === t.id}
+                          style={{ flex: 1, background: '#4f46e5', color: '#fff', border: 'none', borderRadius: 6, padding: '7px 10px', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          {busyActionId === t.id ? 'Saving…' : 'Save'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingTenantId(null)}
+                          style={{ background: '#fff', color: '#475569', border: '1px solid #cbd5e1', borderRadius: 6, padding: '7px 10px', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer' }}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <div style={{ display: 'flex', gap: 8, borderTop: '1px solid #f1f5f9', paddingTop: 12, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingTenantId(t.id);
+                          setEditTenantForm({
+                            name: t.name,
+                            state: t.state || 'Madhya Pradesh',
+                            district: t.district || '',
+                            timezone: t.timezone || 'Asia/Kolkata',
+                          });
+                        }}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 4,
+                          background: '#ffffff',
+                          border: '1px solid #cbd5e1',
+                          borderRadius: 6,
+                          padding: '6px 10px',
+                          fontSize: '0.78rem',
+                          fontWeight: 700,
+                          color: '#0f172a',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Edit3 size={12} /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyActionId === t.id}
+                        onClick={() => void handleToggleTenantActive(t)}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 4,
+                          background: t.is_active ? '#fef2f2' : '#f0fdf4',
+                          border: t.is_active ? '1px solid #fecaca' : '1px solid #bbf7d0',
+                          borderRadius: 6,
+                          padding: '6px 10px',
+                          fontSize: '0.78rem',
+                          fontWeight: 700,
+                          color: t.is_active ? '#b91c1c' : '#15803d',
+                          cursor: busyActionId === t.id ? 'not-allowed' : 'pointer',
+                        }}
+                      >
+                        <Power size={12} /> {t.is_active ? 'Suspend' : 'Activate'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => navigate('/municipal/dashboard')}
+                        style={{
+                          flex: 1,
+                          textAlign: 'center',
+                          background: '#f8fafc',
+                          border: '1px solid #cbd5e1',
+                          borderRadius: 6,
+                          padding: '6px 12px',
+                          fontSize: '0.78rem',
+                          fontWeight: 700,
+                          color: '#1e293b',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Municipal View
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -440,6 +649,7 @@ const PlatformOwnerDashboardContent: React.FC = () => {
                       <th style={{ padding: '10px 16px' }}>Status</th>
                       <th style={{ padding: '10px 16px' }}>Duration</th>
                       <th style={{ padding: '10px 16px' }}>Expires</th>
+                      <th style={{ padding: '10px 16px', textAlign: 'right' }}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -448,12 +658,36 @@ const PlatformOwnerDashboardContent: React.FC = () => {
                         <td style={{ padding: '12px 16px', fontWeight: 600 }}>{req.city_id}</td>
                         <td style={{ padding: '12px 16px' }}>{req.reason}</td>
                         <td style={{ padding: '12px 16px' }}>
-                          <span style={{ padding: '2px 8px', borderRadius: 12, fontSize: '0.75rem', fontWeight: 700, background: req.status === 'approved' ? '#dcfce7' : '#fef3c7', color: req.status === 'approved' ? '#15803d' : '#b45309' }}>
+                          <span style={{ padding: '2px 8px', borderRadius: 12, fontSize: '0.75rem', fontWeight: 700, background: req.status === 'approved' ? '#dcfce7' : req.status === 'revoked' ? '#fee2e2' : '#fef3c7', color: req.status === 'approved' ? '#15803d' : req.status === 'revoked' ? '#b91c1c' : '#b45309' }}>
                             {req.status.toUpperCase()}
                           </span>
                         </td>
                         <td style={{ padding: '12px 16px' }}>{req.duration_hours} hrs</td>
                         <td style={{ padding: '12px 16px', color: '#64748b' }}>{req.expires_at ? new Date(req.expires_at).toLocaleString() : '—'}</td>
+                        <td style={{ padding: '12px 16px', textAlign: 'right' }}>
+                          <div style={{ display: 'inline-flex', gap: 6 }}>
+                            {req.status !== 'approved' && (
+                              <button
+                                type="button"
+                                disabled={busyActionId === req.id}
+                                onClick={() => void handleSupportDecision(req, 'approved')}
+                                style={{ background: '#15803d', color: '#fff', border: 'none', padding: '5px 10px', borderRadius: 6, fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
+                              >
+                                Approve
+                              </button>
+                            )}
+                            {req.status !== 'revoked' && (
+                              <button
+                                type="button"
+                                disabled={busyActionId === req.id}
+                                onClick={() => void handleSupportDecision(req, 'revoked')}
+                                style={{ background: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca', padding: '5px 10px', borderRadius: 6, fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
+                              >
+                                Revoke
+                              </button>
+                            )}
+                          </div>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -469,29 +703,41 @@ const PlatformOwnerDashboardContent: React.FC = () => {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16, marginBottom: 24 }}>
               <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#64748b' }}>API UPTIME</span>
+                  <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#64748b' }}>SUPABASE LATENCY</span>
                   <Activity size={20} color="#10b981" />
                 </div>
-                <div style={{ fontSize: '1.5rem', fontWeight: 900, color: '#0f172a' }}>99.98%</div>
-                <span style={{ fontSize: '0.75rem', color: '#10b981' }}>Operational (All endpoints normal)</span>
+                <div style={{ fontSize: '1.5rem', fontWeight: 900, color: '#0f172a' }}>
+                  {healthStats.dbLatencyMs != null ? `${healthStats.dbLatencyMs} ms` : '—'}
+                </div>
+                <span style={{ fontSize: '0.75rem', color: '#10b981' }}>
+                  {tenants.filter((t) => t.is_active).length} active municipalities · Live round-trip
+                </span>
               </div>
 
               <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#64748b' }}>QUEUE BACKLOG</span>
+                  <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#64748b' }}>PENDING BACKGROUND JOBS</span>
                   <Clock size={20} color="#6366f1" />
                 </div>
-                <div style={{ fontSize: '1.5rem', fontWeight: 900, color: '#0f172a' }}>0 jobs</div>
-                <span style={{ fontSize: '0.75rem', color: '#64748b' }}>FCM & Realtime push dispatch active</span>
+                <div style={{ fontSize: '1.5rem', fontWeight: 900, color: '#0f172a' }}>
+                  {healthStats.pendingJobs} {healthStats.pendingJobs === 1 ? 'job' : 'jobs'}
+                </div>
+                <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                  {healthStats.pushDevices} registered push device{healthStats.pushDevices === 1 ? '' : 's'}
+                </span>
               </div>
 
               <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#64748b' }}>STORAGE UTILIZATION</span>
+                  <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#64748b' }}>EVIDENCE RECORDS</span>
                   <Database size={20} color="#f59e0b" />
                 </div>
-                <div style={{ fontSize: '1.5rem', fontWeight: 900, color: '#0f172a' }}>1.4 GB / 50 GB</div>
-                <span style={{ fontSize: '0.75rem', color: '#10b981' }}>2.8% used (Healthy)</span>
+                <div style={{ fontSize: '1.5rem', fontWeight: 900, color: '#0f172a' }}>
+                  {healthStats.photoComplaints} / {healthStats.totalComplaints}
+                </div>
+                <span style={{ fontSize: '0.75rem', color: '#0284c7' }}>
+                  Complaints with stored photo attachments
+                </span>
               </div>
 
               <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>

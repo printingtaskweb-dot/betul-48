@@ -33,9 +33,10 @@ export default function CitizenCallbackPage() {
     setError('');
 
     let complaintId: string | null = null;
-    if (ticket.trim()) {
+    const normalizedTicket = ticket.trim().replace(/^#/, '').toUpperCase();
+    if (normalizedTicket) {
       const { data, error: ticketError } = await supabase.from('complaints')
-        .select('id').eq('ticket_number', ticket.trim()).maybeSingle();
+        .select('id').ilike('ticket_number', normalizedTicket).maybeSingle();
       if (ticketError || !data) {
         setSaving(false);
         setError(hi ? 'टिकट नंबर नहीं मिला। कृपया सही नंबर दें।' : 'Ticket number not found. Check it and try again.');
@@ -44,20 +45,52 @@ export default function CitizenCallbackPage() {
       complaintId = data.id;
     }
 
+    const trimmedMessage = message.trim();
     const { error: insertError } = await supabase.from('citizen_callback_requests').insert({
       request_type: requestType,
       citizen_name: lettersAndSpaces(name).trim(),
       citizen_phone: mobileDigits(phone),
       complaint_id: complaintId,
-      message: message.trim(),
+      message: trimmedMessage,
       preferred_callback_at: preferredAt ? new Date(preferredAt).toISOString() : null,
       created_by: user?.id || null,
     });
-    setSaving(false);
     if (insertError) {
+      setSaving(false);
       setError(insertError.message);
       return;
     }
+
+    if (requestType === 'appeal' && complaintId) {
+      const { error: rpcError } = await supabase.rpc('submit_citizen_appeal_to_verifier', {
+        p_complaint_id: complaintId,
+        p_reason: trimmedMessage,
+      });
+
+      if (rpcError) {
+        // Fallback when RPC migration has not been executed yet: avoid creating duplicates if trigger already queued it.
+        const { data: existingAppeal } = await supabase
+          .from('verification_requests')
+          .select('id')
+          .eq('complaint_id', complaintId)
+          .eq('request_type', 'appeal')
+          .not('status', 'in', '("completed","cancelled")')
+          .limit(1)
+          .maybeSingle();
+
+        if (!existingAppeal) {
+          await supabase.from('verification_requests').insert({
+            complaint_id: complaintId,
+            request_type: 'appeal',
+            requested_by: user?.id || null,
+            reason: trimmedMessage,
+            deadline_at: new Date().toISOString(),
+          });
+        }
+      }
+    }
+
+    setSaving(false);
     setSubmitted(true);
   };
 

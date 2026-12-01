@@ -46,18 +46,26 @@ const metricPill: React.CSSProperties = {
   color: PRIMARY,
 };
 
+const PAGE_SIZE = 100;
+
 const ROLE_FILTERS = [
   { key: 'all', label: 'All Users' },
   { key: 'citizen', label: 'Citizens' },
-  { key: 'admin', label: 'Administrators' },
+  { key: 'admin', label: 'Commissioners / Admin' },
+  { key: 'deputy', label: 'Deputy Comm / Verifier' },
   { key: 'head', label: 'Dept Heads' },
-  { key: 'supervisor', label: 'Area Supervisors' },
+  { key: 'control', label: 'Area Officers / Control' },
+  { key: 'supervisor', label: 'Supervisors' },
   { key: 'field', label: 'Field Employees' },
+  { key: 'viewer', label: 'Viewers' },
 ];
 
 export const AdminUserDirectory: React.FC = () => {
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [totalUserCount, setTotalUserCount] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -66,19 +74,22 @@ export const AdminUserDirectory: React.FC = () => {
   const [userComplaints, setUserComplaints] = useState<UserComplaint[]>([]);
   const [loadingComplaints, setLoadingComplaints] = useState(false);
 
-  const fetchUsers = async () => {
-    setLoading(true);
+  const fetchUsers = async (offset = 0, append = false) => {
+    if (append) setLoadingMore(true);
+    else setLoading(true);
     try {
-      const { data, error } = await supabase
+      const from = offset;
+      const to = offset + PAGE_SIZE - 1;
+      const { data, count, error } = await supabase
         .from('user_profiles')
         .select(`
           id, full_name, phone, email, role, staff_code, linked_department_id,
           ward_number, city_id, authority_role, hierarchy_code, is_admin,
           created_at, approval_status,
           department:linked_department_id(id, name, icon)
-        `)
+        `, { count: 'exact' })
         .order('created_at', { ascending: false })
-        .limit(100);
+        .range(from, to);
 
       if (error) {
         console.warn('Error fetching user profiles:', error.message);
@@ -86,23 +97,28 @@ export const AdminUserDirectory: React.FC = () => {
           .from('user_profiles')
           .select('*')
           .order('created_at', { ascending: false })
-          .limit(100);
-        setUsers(fallbackData || []);
+          .range(from, to);
+        const rows = fallbackData || [];
+        setUsers((prev) => (append ? [...prev, ...rows.filter((r) => !prev.some((p) => p.id === r.id))] : rows));
+        setHasMore(rows.length === PAGE_SIZE);
       } else {
         const mapped = (data || []).map((u: any) => ({
           ...u,
           department: Array.isArray(u.department) ? u.department[0] : u.department,
         }));
-        setUsers(mapped);
+        setUsers((prev) => (append ? [...prev, ...mapped.filter((r) => !prev.some((p) => p.id === r.id))] : mapped));
+        if (typeof count === 'number') setTotalUserCount(count);
+        setHasMore(mapped.length === PAGE_SIZE && (typeof count !== 'number' || offset + mapped.length < count));
       }
     } catch (err) {
       console.error(err);
     } finally {
       setLoading(false);
+      setLoadingMore(false);
     }
   };
 
-  useEffect(() => { fetchUsers(); }, []);
+  useEffect(() => { fetchUsers(0, false); }, []);
 
   const handleCopy = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
@@ -144,20 +160,23 @@ export const AdminUserDirectory: React.FC = () => {
       (u.ward_number && u.ward_number.toLowerCase().includes(q));
 
     const isCitizen = !u.role || u.role === 'citizen';
-    const tier = u.is_admin ? 0 : getTier(u.role);
+    const tier = u.is_admin ? 0 : getTier(u.role, u.hierarchy_code, u.authority_role);
 
     const matchesRole =
       roleFilter === 'all' ||
       (roleFilter === 'citizen' && isCitizen) ||
-      (roleFilter === 'admin' && tier === 0) ||
-      (roleFilter === 'head' && tier === 1) ||
-      (roleFilter === 'supervisor' && tier === 2) ||
-      (roleFilter === 'field' && tier === 3);
+      (roleFilter === 'admin' && !isCitizen && tier <= 0) ||
+      (roleFilter === 'deputy' && !isCitizen && tier === 1) ||
+      (roleFilter === 'head' && !isCitizen && tier === 2) ||
+      (roleFilter === 'control' && !isCitizen && tier === 3) ||
+      (roleFilter === 'supervisor' && !isCitizen && tier === 4) ||
+      (roleFilter === 'field' && !isCitizen && tier === 5) ||
+      (roleFilter === 'viewer' && !isCitizen && tier === 6);
 
     return matchesSearch && matchesRole;
   });
 
-  const totalCount = users.length;
+  const totalCount = totalUserCount ?? users.length;
   const staffCount = users.filter((u) => u.role && u.role !== 'citizen').length;
   const citizenCount = users.filter((u) => !u.role || u.role === 'citizen').length;
 
@@ -182,7 +201,7 @@ export const AdminUserDirectory: React.FC = () => {
             <span style={metricPill}>Citizens: {citizenCount}</span>
           </div>
           <button
-            onClick={fetchUsers}
+            onClick={() => void fetchUsers(0, false)}
             style={{
               background: 'var(--theme-bg, #F6F1F1)', border: BORDER, borderRadius: 'var(--radius-md)',
               padding: '8px 12px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6,
@@ -366,6 +385,31 @@ export const AdminUserDirectory: React.FC = () => {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {!loading && (hasMore || totalUserCount != null) && (
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10,
+          marginTop: 14, padding: '10px 14px', borderRadius: 'var(--radius-md)',
+          background: 'var(--theme-bg, #F6F1F1)', border: '1px solid var(--theme-component-border, #bfbfbf)',
+        }}>
+          <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--gray-700)' }}>
+            Showing {filteredUsers.length} filtered ({users.length} loaded{totalUserCount != null ? ` of ${totalUserCount}` : ''})
+          </span>
+          {hasMore && (
+            <button
+              onClick={() => fetchUsers(users.length, true)}
+              disabled={loadingMore}
+              style={{
+                background: 'var(--primary-gradient)', color: '#fff', border: 'none',
+                borderRadius: 'var(--radius-sm)', padding: '7px 14px', cursor: loadingMore ? 'wait' : 'pointer',
+                fontSize: '0.78rem', fontWeight: 800, opacity: loadingMore ? 0.7 : 1,
+              }}
+            >
+              {loadingMore ? 'Loading more…' : 'Load Next 100 Users'}
+            </button>
+          )}
         </div>
       )}
 

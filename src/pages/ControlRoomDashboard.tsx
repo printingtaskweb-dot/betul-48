@@ -78,7 +78,8 @@ const button: React.CSSProperties = {
 const CONTROL_ROOM_TABS: readonly Tab[] = ['intake', 'routing', 'callbacks', 'followups', 'ward-staff'];
 
 function ControlRoomDashboardContent() {
-  const { user, signOut } = useAuth();
+  const { user, language, setLanguage, signOut } = useAuth();
+  const hi = language === 'hi';
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab') as Tab | null;
@@ -391,15 +392,24 @@ function ControlRoomDashboardContent() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <Building2 size={24} color="var(--theme-primary, #146C94)" />
           <div>
-            <h1 style={{ margin: 0, fontSize: '1.25rem' }}>Municipal Control Room</h1>
-            <p style={{ margin: '4px 0 0', color: 'var(--gray-600)', fontSize: '0.82rem' }}>Citizen intake, routing support, callbacks, and external coordination</p>
+            <h1 style={{ margin: 0, fontSize: '1.25rem' }}>{hi ? 'नगर नियंत्रण कक्ष' : 'Municipal Control Room'}</h1>
+            <p style={{ margin: '4px 0 0', color: 'var(--gray-600)', fontSize: '0.82rem' }}>
+              {hi ? 'नागरिक शिकायत पंजीकरण, रूटिंग, कॉलबैक और समन्वय' : 'Citizen intake, routing support, callbacks, and external coordination'}
+            </p>
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <Link to="/" style={{ ...button, textDecoration: 'none', background: '#fff', color: '#475569', border: '1px solid #cbd5e1' }}><Home size={14} /> Home</Link>
-          <Link to="/profile" style={{ ...button, textDecoration: 'none', background: '#f0f7f9', color: 'var(--theme-primary, #146C94)', border: '1px solid #b7dae4' }}><User size={14} /> Profile</Link>
-          <button type="button" onClick={() => void load()} style={{ ...button, background: 'var(--theme-bg, #F6F1F1)', color: 'var(--theme-primary, #146C94)', border: '1px solid var(--theme-primary, #146C94)' }}><RefreshCw size={14} /> Refresh</button>
-          <button type="button" onClick={() => void handleLogout()} style={{ ...button, background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca' }}><LogOut size={14} /> Logout</button>
+          <button
+            type="button"
+            onClick={() => setLanguage(hi ? 'en' : 'hi')}
+            style={{ ...button, background: '#fff', color: 'var(--theme-primary, #146C94)', border: '1px solid #b7dae4' }}
+          >
+            {hi ? 'EN' : 'हिंदी'}
+          </button>
+          <Link to="/" style={{ ...button, textDecoration: 'none', background: '#fff', color: '#475569', border: '1px solid #cbd5e1' }}><Home size={14} /> {hi ? 'होम' : 'Home'}</Link>
+          <Link to="/profile" style={{ ...button, textDecoration: 'none', background: '#f0f7f9', color: 'var(--theme-primary, #146C94)', border: '1px solid #b7dae4' }}><User size={14} /> {hi ? 'प्रोफ़ाइल' : 'Profile'}</Link>
+          <button type="button" onClick={() => void load()} style={{ ...button, background: 'var(--theme-bg, #F6F1F1)', color: 'var(--theme-primary, #146C94)', border: '1px solid var(--theme-primary, #146C94)' }}><RefreshCw size={14} /> {hi ? 'रिफ्रेश' : 'Refresh'}</button>
+          <button type="button" onClick={() => void handleLogout()} style={{ ...button, background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca' }}><LogOut size={14} /> {hi ? 'लॉगआउट' : 'Logout'}</button>
         </div>
       </header>
 
@@ -407,11 +417,20 @@ function ControlRoomDashboardContent() {
       {message && <div role="status" style={{ ...panel, color: '#166534', borderColor: '#86efac' }}>{message}</div>}
 
       <nav style={{ display: 'flex', gap: 6, overflowX: 'auto', borderBottom: '1px solid var(--theme-component-border, #bfbfbf)' }}>
-        {tabs.map((tab) => (
-          <button key={tab.id} type="button" onClick={() => { setActiveTab(tab.id); setMessage(''); setError(''); }} style={{ ...button, flex: '0 0 auto', borderRadius: '6px 6px 0 0', background: activeTab === tab.id ? 'var(--theme-primary, #146C94)' : 'transparent', color: activeTab === tab.id ? '#fff' : 'var(--gray-700)' }}>
-            {tab.icon}{tab.label}
-          </button>
-        ))}
+        {tabs.map((tab) => {
+          const hiLabels: Record<Tab, string> = {
+            intake: 'H01 पंजीकरण',
+            routing: 'H02 रूटिंग',
+            callbacks: 'H03 कॉलबैक',
+            followups: 'H04 बाह्य फॉलो-अप',
+            'ward-staff': 'H05 वार्ड स्टाफ',
+          };
+          return (
+            <button key={tab.id} type="button" onClick={() => { setActiveTab(tab.id); setMessage(''); setError(''); }} style={{ ...button, flex: '0 0 auto', borderRadius: '6px 6px 0 0', background: activeTab === tab.id ? 'var(--theme-primary, #146C94)' : 'transparent', color: activeTab === tab.id ? '#fff' : 'var(--gray-700)' }}>
+              {tab.icon}{hi ? hiLabels[tab.id] : tab.label}
+            </button>
+          );
+        })}
       </nav>
 
       {activeTab === 'intake' && (

@@ -11,6 +11,7 @@ import { ComplaintStatusTimeline } from '../components/common/ComplaintStatusTim
 import { canResolveComplaint, getTier, type Viewer } from '../lib/hierarchy';
 import { GoogleIcon } from '../components/common/GoogleIcon';
 import { supabase } from '../lib/supabase';
+import { stampResolutionPhoto } from '../lib/watermarkPhoto';
 import { BottomNav } from '../components/BottomNav';
 import { CivicHeader } from '../components/common/CivicHeader';
 import {
@@ -67,6 +68,9 @@ export const TrackComplaint: React.FC = () => {
   const [notFound, setNotFound] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [verified, setVerified] = useState(false);
+  const [reopenOpen, setReopenOpen] = useState(false);
+  const [reopenReason, setReopenReason] = useState('');
+  const [reopening, setReopening] = useState(false);
 
   // Department resolve modal states
   const [resolvingModal, setResolvingModal] = useState(false);
@@ -196,6 +200,32 @@ export const TrackComplaint: React.FC = () => {
     return true;
   }, [user, complaint, profile?.phone, isStaffNonAdmin]);
 
+  const applyVerificationOutcome = async (satisfied: boolean) => {
+    if (!complaint) return;
+    if (satisfied) {
+      const closedAt = new Date().toISOString();
+      const reopenUntil = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+      const { error: verErr } = await supabase
+        .from('complaints')
+        .update({ status: 'verified', closed_at: closedAt, reopen_eligible_until: reopenUntil })
+        .eq('id', complaint.id);
+      if (verErr && /closed_at|reopen_eligible_until/i.test(verErr.message || '')) {
+        await supabase.from('complaints').update({ status: 'verified' }).eq('id', complaint.id);
+      }
+      setComplaint({ ...complaint, status: 'verified', closed_at: closedAt, reopen_eligible_until: reopenUntil });
+    } else {
+      const nextRework = (complaint.rework_count || 0) + 1;
+      const { error: rejErr } = await supabase
+        .from('complaints')
+        .update({ status: 'in_progress', rework_count: nextRework })
+        .eq('id', complaint.id);
+      if (rejErr && /rework_count/i.test(rejErr.message || '')) {
+        await supabase.from('complaints').update({ status: 'in_progress' }).eq('id', complaint.id);
+      }
+      setComplaint({ ...complaint, status: 'in_progress', rework_count: nextRework });
+    }
+  };
+
   const handleCitizenVerify = async (satisfied: boolean) => {
     if (!complaint) return;
     if (isStaffNonAdmin) {
@@ -216,13 +246,7 @@ export const TrackComplaint: React.FC = () => {
       note: satisfied ? 'Citizen confirmed resolution' : 'Citizen rejected resolution',
     });
 
-    if (satisfied) {
-      await supabase.from('complaints').update({ status: 'verified' }).eq('id', complaint.id);
-      setComplaint({ ...complaint, status: 'verified' });
-    } else {
-      await supabase.from('complaints').update({ status: 'in_progress' }).eq('id', complaint.id);
-      setComplaint({ ...complaint, status: 'in_progress' });
-    }
+    await applyVerificationOutcome(satisfied);
     setVerified(true);
     setVerifying(false);
   };
@@ -238,15 +262,46 @@ export const TrackComplaint: React.FC = () => {
       note: satisfied ? 'Verified and closed by municipal administrator' : 'Admin rejected resolution',
     });
 
-    if (satisfied) {
-      await supabase.from('complaints').update({ status: 'verified' }).eq('id', complaint.id);
-      setComplaint({ ...complaint, status: 'verified' });
-    } else {
-      await supabase.from('complaints').update({ status: 'in_progress' }).eq('id', complaint.id);
-      setComplaint({ ...complaint, status: 'in_progress' });
-    }
+    await applyVerificationOutcome(satisfied);
     setVerified(true);
     setVerifying(false);
+  };
+
+  const handleReopenComplaint = async () => {
+    if (!complaint || (!isReportingCitizen && !isAdmin)) return;
+    const reason = reopenReason.trim();
+    if (!reason) {
+      alert(language === 'hi' ? 'कृपया पुनः खोलने का कारण लिखें' : 'Please enter a reason to reopen this complaint.');
+      return;
+    }
+    setReopening(true);
+    try {
+      const nextRework = (complaint.rework_count || 0) + 1;
+      const nowIso = new Date().toISOString();
+      await supabase.from('verifications').insert({
+        complaint_id: complaint.id,
+        verified_by: isAdmin ? 'admin' : 'citizen',
+        is_satisfied: false,
+        note: `Reopened: ${reason}`,
+      });
+      const { error: reopenErr } = await supabase
+        .from('complaints')
+        .update({ status: 'in_progress', rework_count: nextRework, updated_at: nowIso })
+        .eq('id', complaint.id);
+      if (reopenErr && /rework_count/i.test(reopenErr.message || '')) {
+        await supabase
+          .from('complaints')
+          .update({ status: 'in_progress', updated_at: nowIso })
+          .eq('id', complaint.id);
+      }
+      setComplaint({ ...complaint, status: 'in_progress', rework_count: nextRework, updated_at: nowIso });
+      setReopenOpen(false);
+      setReopenReason('');
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Failed to reopen complaint');
+    } finally {
+      setReopening(false);
+    }
   };
 
   const handlePhotoSelect = (file: File) => {
@@ -268,11 +323,17 @@ export const TrackComplaint: React.FC = () => {
     try {
       let photoUrl: string | null = null;
       if (resolvePhoto) {
-        const ext = resolvePhoto.name.split('.').pop();
+        const stamped = await stampResolutionPhoto(resolvePhoto, {
+          fallbackLatitude: complaint.latitude,
+          fallbackLongitude: complaint.longitude,
+          address: complaint.address,
+          departmentName: complaint.department?.name ?? null,
+        });
+        const ext = stamped.name.split('.').pop() || 'jpg';
         const path = `resolutions/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
         const { error: upErr } = await supabase.storage
           .from('complaint-photos')
-          .upload(path, resolvePhoto);
+          .upload(path, stamped);
         if (upErr) throw upErr;
         const { data: urlData } = supabase.storage
           .from('complaint-photos')
@@ -395,6 +456,22 @@ export const TrackComplaint: React.FC = () => {
                 style={{ width: '100%', height: 220, objectFit: 'cover' }}
               />
             )}
+            {Array.isArray(complaint.photo_urls) &&
+              complaint.photo_urls.filter((u) => u && u !== complaint.photo_url).length > 0 && (
+                <div style={{ display: 'flex', gap: 8, padding: '8px 16px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', overflowX: 'auto' }}>
+                  {complaint.photo_urls
+                    .filter((u) => u && u !== complaint.photo_url)
+                    .map((url, idx) => (
+                      <a key={idx} href={url} target="_blank" rel="noreferrer" style={{ flexShrink: 0 }}>
+                        <img
+                          src={url}
+                          alt={`Evidence ${idx + 2}`}
+                          style={{ width: 72, height: 56, objectFit: 'cover', borderRadius: 8, border: '1px solid #cbd5e1' }}
+                        />
+                      </a>
+                    ))}
+                </div>
+              )}
             <div style={{ padding: '20px clamp(16px, 2.5vw, 24px)' }}>
               <div
                 style={{
@@ -416,7 +493,19 @@ export const TrackComplaint: React.FC = () => {
                 >
                   #{complaint.ticket_number}
                 </span>
-                <StatusBadge status={complaint.status} />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <StatusBadge status={complaint.status} />
+                  {complaint.sla_paused && (
+                    <span style={{ fontSize: '0.72rem', fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: '#fef3c7', color: '#92400e', border: '1px solid #fde68a' }}>
+                      {language === 'hi' ? 'SLA विराम' : 'SLA Paused'}
+                    </span>
+                  )}
+                  {(complaint.rework_count || 0) > 0 && (
+                    <span style={{ fontSize: '0.72rem', fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: '#fee2e2', color: '#991b1b', border: '1px solid #fecaca' }}>
+                      {language === 'hi' ? `पुनः कार्य ×${complaint.rework_count}` : `Rework ×${complaint.rework_count}`}
+                    </span>
+                  )}
+                </div>
               </div>
 
               {complaint.department && (
@@ -926,6 +1015,93 @@ export const TrackComplaint: React.FC = () => {
                   </p>
                 </div>
               )}
+
+              {complaint.status === 'verified' && (isReportingCitizen || isAdmin) && (() => {
+                const eligibleMs = complaint.reopen_eligible_until
+                  ? new Date(complaint.reopen_eligible_until).getTime()
+                  : new Date(complaint.closed_at || complaint.updated_at || complaint.created_at).getTime() + 14 * 24 * 60 * 60 * 1000;
+                const canReopen = Date.now() <= eligibleMs;
+                if (!canReopen) return null;
+                return (
+                  <div
+                    style={{
+                      marginTop: 18,
+                      padding: '16px 18px',
+                      background: '#fffbeb',
+                      border: '1.5px solid #fde68a',
+                      borderRadius: 'var(--radius-md)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                      <div>
+                        <p style={{ margin: 0, fontWeight: 800, fontSize: '0.88rem', color: '#92400e' }}>
+                          {language === 'hi' ? 'क्या समस्या अभी भी बनी हुई है?' : 'Issue Still Persists After Closure?'}
+                        </p>
+                        <p style={{ margin: '3px 0 0', fontSize: '0.77rem', color: '#78350f' }}>
+                          {language === 'hi'
+                            ? `आप ${new Date(eligibleMs).toLocaleDateString()} तक इस शिकायत को पुनः खोल सकते हैं।`
+                            : `Eligible for citizen reopen until ${new Date(eligibleMs).toLocaleDateString()}.`}
+                        </p>
+                      </div>
+                      {!reopenOpen && (
+                        <button
+                          type="button"
+                          onClick={() => setReopenOpen(true)}
+                          style={{
+                            padding: '8px 14px',
+                            borderRadius: 8,
+                            border: '1.5px solid #b45309',
+                            background: '#fff',
+                            color: '#b45309',
+                            fontWeight: 800,
+                            fontSize: '0.82rem',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {language === 'hi' ? 'शिकायत पुनः खोलें' : 'Reopen Complaint'}
+                        </button>
+                      )}
+                    </div>
+
+                    {reopenOpen && (
+                      <div style={{ marginTop: 12, display: 'grid', gap: 8 }}>
+                        <textarea
+                          rows={2}
+                          value={reopenReason}
+                          onChange={(e) => setReopenReason(e.target.value)}
+                          placeholder={language === 'hi' ? 'पुनः खोलने का कारण लिखें...' : 'Describe why this issue needs rework...'}
+                          style={{
+                            width: '100%',
+                            padding: '8px 10px',
+                            borderRadius: 8,
+                            border: '1px solid #f59e0b',
+                            background: '#fff',
+                            fontSize: '0.84rem',
+                            boxSizing: 'border-box',
+                          }}
+                        />
+                        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                          <button
+                            type="button"
+                            onClick={() => { setReopenOpen(false); setReopenReason(''); }}
+                            style={{ padding: '7px 12px', borderRadius: 8, border: '1px solid #d1d5db', background: '#fff', fontWeight: 700, cursor: 'pointer', fontSize: '0.8rem' }}
+                          >
+                            {language === 'hi' ? 'रद्द करें' : 'Cancel'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={reopening}
+                            onClick={handleReopenComplaint}
+                            style={{ padding: '7px 14px', borderRadius: 8, border: 'none', background: '#b45309', color: '#fff', fontWeight: 800, cursor: 'pointer', fontSize: '0.8rem' }}
+                          >
+                            {reopening ? '...' : language === 'hi' ? 'सबमिट करें' : 'Confirm Reopen'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           </div>
         )}

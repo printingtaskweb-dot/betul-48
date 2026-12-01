@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Building2,
   User,
@@ -8,10 +8,18 @@ import {
   CheckCircle2,
   Clock,
   PlayCircle,
+  Plus,
+  Edit3,
+  Power,
 } from 'lucide-react';
 import { DepartmentServiceIcon } from '../../../../components/common/DepartmentServiceIcon';
+import {
+  DepartmentFormModal,
+  toggleDepartmentActive,
+  type EditableDepartment,
+} from '../../../../components/departments/DepartmentManagerPanel';
 import { card } from '../styles';
-import type { DeptMetric, ViewTab } from '../types';
+import type { DepartmentRow, DeptMetric, ViewTab } from '../types';
 
 interface Props {
   deptMetrics: DeptMetric[];
@@ -19,6 +27,9 @@ interface Props {
   setDeptFilter: (v: string) => void;
   setActiveTab: (t: ViewTab) => void;
   isDeputyOrHigher: boolean;
+  canManageDepartments?: boolean;
+  disabledDepartments?: DepartmentRow[];
+  onDepartmentsChanged?: () => void;
 }
 
 const LegendChip: React.FC<{ color: string; label: string }> = ({ color, label }) => (
@@ -34,8 +45,33 @@ export const DepartmentsTab: React.FC<Props> = ({
   setDeptFilter,
   setActiveTab,
   isDeputyOrHigher,
+  canManageDepartments = false,
+  disabledDepartments = [],
+  onDepartmentsChanged,
 }) => {
   const maxTotal = Math.max(1, ...deptMetrics.map((d) => d.total));
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingDept, setEditingDept] = useState<EditableDepartment | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [manageError, setManageError] = useState<string | null>(null);
+
+  const handleToggleActive = async (dept: EditableDepartment, nextActive: boolean) => {
+    if (
+      !nextActive &&
+      !window.confirm(`Disable "${dept.name}"? Citizens will not be able to file new issues under it until re-enabled.`)
+    ) {
+      return;
+    }
+    setBusyId(dept.id);
+    setManageError(null);
+    const { error } = await toggleDepartmentActive(dept, nextActive);
+    setBusyId(null);
+    if (error) {
+      setManageError(error);
+      return;
+    }
+    onDepartmentsChanged?.();
+  };
 
   return (
     <div style={{ ...card, padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -103,27 +139,72 @@ export const DepartmentsTab: React.FC<Props> = ({
           </div>
         </div>
 
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 12,
-            fontSize: '0.72rem',
-            fontWeight: 600,
-            color: '#475569',
-            background: '#faf9f6',
-            border: '1px solid #e6e2d8',
-            borderRadius: 10,
-            padding: '6px 11px',
-            flexWrap: 'wrap',
-          }}
-        >
-          <LegendChip color="#10b981" label="Resolved" />
-          <LegendChip color="#146C94" label="In Progress" />
-          <LegendChip color="#f59e0b" label="Pending" />
-          <LegendChip color="#dc2626" label="Overdue" />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+              fontSize: '0.72rem',
+              fontWeight: 600,
+              color: '#475569',
+              background: '#faf9f6',
+              border: '1px solid #e6e2d8',
+              borderRadius: 10,
+              padding: '6px 11px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <LegendChip color="#10b981" label="Resolved" />
+            <LegendChip color="#146C94" label="In Progress" />
+            <LegendChip color="#f59e0b" label="Pending" />
+            <LegendChip color="#dc2626" label="Overdue" />
+          </div>
+
+          {canManageDepartments && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingDept(null);
+                setModalOpen(true);
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '7px 12px',
+                borderRadius: 10,
+                border: 'none',
+                background: '#146C94',
+                color: '#ffffff',
+                fontSize: '0.76rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              <Plus size={14} />
+              <span>Add Department</span>
+            </button>
+          )}
         </div>
       </div>
+
+      {manageError && (
+        <div
+          role="alert"
+          style={{
+            padding: '10px 12px',
+            borderRadius: 10,
+            background: '#fef2f2',
+            border: '1px solid #fecaca',
+            color: '#b91c1c',
+            fontSize: '0.78rem',
+            fontWeight: 700,
+          }}
+        >
+          {manageError}
+        </div>
+      )}
 
       {/* ── Department Portfolio Cards ── */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -336,6 +417,61 @@ export const DepartmentsTab: React.FC<Props> = ({
                   </span>
 
                   {isDeputyOrHigher && <ChevronRight size={15} color="#94a3b8" />}
+                  {canManageDepartments && (
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginLeft: 4 }}>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditingDept(d);
+                          setModalOpen(true);
+                        }}
+                        title={`Edit ${d.name}`}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: '4px 8px',
+                          borderRadius: 8,
+                          border: '1px solid #cbd5e1',
+                          background: '#ffffff',
+                          color: '#0f2531',
+                          fontSize: '0.7rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Edit3 size={11} />
+                        <span>Edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === d.id}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleToggleActive(d, false);
+                        }}
+                        title={`Disable ${d.name}`}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: '4px 8px',
+                          borderRadius: 8,
+                          border: '1px solid #fecaca',
+                          background: '#fef2f2',
+                          color: '#b91c1c',
+                          fontSize: '0.7rem',
+                          fontWeight: 700,
+                          cursor: busyId === d.id ? 'not-allowed' : 'pointer',
+                          opacity: busyId === d.id ? 0.6 : 1,
+                        }}
+                      >
+                        <Power size={11} />
+                        <span>Disable</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -391,6 +527,102 @@ export const DepartmentsTab: React.FC<Props> = ({
           </div>
         )}
       </div>
+
+      {canManageDepartments && disabledDepartments.length > 0 && (
+        <div style={{ marginTop: 6, paddingTop: 14, borderTop: '1px solid #e6e2d8', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+            Disabled Departments ({disabledDepartments.length})
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {disabledDepartments.map((d) => (
+              <div
+                key={d.id}
+                style={{
+                  padding: '10px 14px',
+                  borderRadius: 12,
+                  background: '#f8fafc',
+                  border: '1px dashed #cbd5e1',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  flexWrap: 'wrap',
+                  opacity: 0.85,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                  <DepartmentServiceIcon slugOrName={d.slug || d.icon || d.name} size={30} iconSize={14} />
+                  <div>
+                    <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#334155' }}>{d.name}</div>
+                    <div style={{ fontSize: '0.7rem', fontFamily: 'monospace', color: '#64748b' }}>slug: {d.slug}</div>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingDept(d);
+                      setModalOpen(true);
+                    }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      padding: '5px 10px',
+                      borderRadius: 8,
+                      border: '1px solid #cbd5e1',
+                      background: '#ffffff',
+                      color: '#0f2531',
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Edit3 size={12} />
+                    <span>Edit</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyId === d.id}
+                    onClick={() => void handleToggleActive(d, true)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      padding: '5px 10px',
+                      borderRadius: 8,
+                      border: '1px solid #bbf7d0',
+                      background: '#f0fdf4',
+                      color: '#166534',
+                      fontSize: '0.72rem',
+                      fontWeight: 800,
+                      cursor: busyId === d.id ? 'not-allowed' : 'pointer',
+                      opacity: busyId === d.id ? 0.6 : 1,
+                    }}
+                  >
+                    <Power size={12} />
+                    <span>Enable</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {modalOpen && canManageDepartments && (
+        <DepartmentFormModal
+          department={editingDept}
+          onClose={() => {
+            setModalOpen(false);
+            setEditingDept(null);
+          }}
+          onSaved={() => {
+            setManageError(null);
+            onDepartmentsChanged?.();
+          }}
+        />
+      )}
     </div>
   );
 };

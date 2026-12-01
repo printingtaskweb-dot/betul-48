@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   MapPin, Plus, X, Save, Trash2, Search, Navigation,
-  RefreshCw, Layers, Compass, Map, List, AlertTriangle,
+  RefreshCw, Layers, Compass, Map, List, AlertTriangle, Edit3,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { LocationPicker } from '../common/LocationPicker';
@@ -95,6 +95,7 @@ export const WardManager: React.FC<Props> = ({ language = 'en' }) => {
   }, []);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
+  const [editingWardId, setEditingWardId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [search, setSearch] = useState('');
@@ -170,12 +171,31 @@ export const WardManager: React.FC<Props> = ({ language = 'en' }) => {
   };
 
   const resetForm = () => {
+    setEditingWardId(null);
     setForm(EMPTY_FORM);
     setLat(null);
     setLon(null);
     setAccuracy(null);
     setDetectedAddress(null);
     setGpsError(null);
+  };
+
+  const startEditWard = (ward: Ward) => {
+    setEditingWardId(ward.id);
+    setForm({
+      ward_number: String(ward.ward_number ?? ''),
+      name: ward.name || '',
+      name_hindi: ward.name_hindi || '',
+      description: ward.description || '',
+      radius_meters: String(ward.radius_meters || 2000),
+      pincode: ward.pincode || '',
+    });
+    setLat(ward.center_latitude ?? null);
+    setLon(ward.center_longitude ?? null);
+    setAccuracy(null);
+    setDetectedAddress(ward.description || null);
+    setGpsError(null);
+    setShowForm(true);
   };
 
   const saveWard = async () => {
@@ -211,10 +231,27 @@ export const WardManager: React.FC<Props> = ({ language = 'en' }) => {
         created_by: user.id,
       };
 
-      const { error } = await supabase.from('wards').insert(payload);
-      if (error) throw error;
-
-      setMessage({ type: 'success', text: hi ? `वार्ड ${payload.ward_number} जोड़ा गया` : `Ward ${payload.ward_number} saved.` });
+      if (editingWardId) {
+        const { error } = await supabase
+          .from('wards')
+          .update({
+            ward_number: payload.ward_number,
+            name: payload.name,
+            name_hindi: payload.name_hindi,
+            description: payload.description,
+            center_latitude: payload.center_latitude,
+            center_longitude: payload.center_longitude,
+            radius_meters: payload.radius_meters,
+            pincode: payload.pincode,
+          })
+          .eq('id', editingWardId);
+        if (error) throw error;
+        setMessage({ type: 'success', text: hi ? `वार्ड ${payload.ward_number} अपडेट किया गया` : `Ward ${payload.ward_number} updated.` });
+      } else {
+        const { error } = await supabase.from('wards').insert(payload);
+        if (error) throw error;
+        setMessage({ type: 'success', text: hi ? `वार्ड ${payload.ward_number} जोड़ा गया` : `Ward ${payload.ward_number} saved.` });
+      }
       resetForm();
       setShowForm(false);
       await fetchWards();
@@ -420,13 +457,22 @@ export const WardManager: React.FC<Props> = ({ language = 'en' }) => {
                   )}
                 </div>
                 {isAdminUser && (
-                  <button
-                    onClick={() => deleteWard(ward)}
-                    title="Delete ward"
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 3 }}
-                  >
-                    <Trash2 size={14} color="#991b1b" />
-                  </button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <button
+                      onClick={() => startEditWard(ward)}
+                      title={hi ? 'वार्ड संपादित करें' : 'Edit ward'}
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 3 }}
+                    >
+                      <Edit3 size={14} color={PRIMARY} />
+                    </button>
+                    <button
+                      onClick={() => deleteWard(ward)}
+                      title="Delete ward"
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 3 }}
+                    >
+                      <Trash2 size={14} color="#991b1b" />
+                    </button>
+                  </div>
                 )}
               </div>
 
@@ -504,7 +550,9 @@ export const WardManager: React.FC<Props> = ({ language = 'en' }) => {
             >
               <div>
                 <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
-                  {hi ? 'नया वार्ड जोड़ें' : 'Register New Ward'}
+                  {editingWardId
+                    ? hi ? 'वार्ड संपादित करें' : 'Edit Ward'
+                    : hi ? 'नया वार्ड जोड़ें' : 'Register New Ward'}
                 </h3>
                 <p style={{ margin: 0, fontSize: '0.74rem', opacity: 0.9 }}>
                   {hi ? 'GPS स्थान + वार्ड विवरण' : 'GPS center + ward details'}
@@ -692,7 +740,11 @@ export const WardManager: React.FC<Props> = ({ language = 'en' }) => {
                   }}
                 >
                   <Save size={14} />
-                  {saving ? (hi ? 'सहेज रहे हैं…' : 'Saving…') : hi ? 'वार्ड सहेजें' : 'Save Ward'}
+                  {saving
+                    ? (hi ? 'सहेज रहे हैं…' : 'Saving…')
+                    : editingWardId
+                      ? (hi ? 'बदलाव सहेजें' : 'Update Ward')
+                      : hi ? 'वार्ड सहेजें' : 'Save Ward'}
                 </button>
               </div>
             </div>

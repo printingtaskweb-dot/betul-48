@@ -31,6 +31,7 @@ async function fetchAllPages<T>(
 
 export const useMunicipalData = () => {
   const [departments, setDepartments] = useState<DepartmentRow[]>([]);
+  const [disabledDepartments, setDisabledDepartments] = useState<DepartmentRow[]>([]);
   const [complaints, setComplaints] = useState<ComplaintRecord[]>([]);
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [wards, setWards] = useState<Ward[]>([]);
@@ -45,7 +46,6 @@ export const useMunicipalData = () => {
         fetchAllPages((from, to) => supabase
             .from('departments')
             .select('*')
-            .eq('is_active', true)
             .order('name')
             .range(from, to)),
         fetchAllPages((from, to) => supabase
@@ -89,9 +89,12 @@ export const useMunicipalData = () => {
         console.error('Municipal dashboard data fetch error:', message);
       }
 
-      setDepartments(
-        (depts.data || []).map((d: any) => ({ ...d, icon: d.icon || 'apartment' }))
-      );
+      const mappedDepts = (depts.data || []).map((d: any) => ({
+        ...d,
+        icon: d.icon || 'apartment',
+      })) as DepartmentRow[];
+      setDepartments(mappedDepts.filter((d) => d.is_active !== false));
+      setDisabledDepartments(mappedDepts.filter((d) => d.is_active === false));
       setComplaints(
         (comps.data || []).map((c: any) => ({
           ...c,
@@ -117,5 +120,5 @@ export const useMunicipalData = () => {
     fetchData();
   }, [fetchData]);
 
-  return { departments, complaints, staff, wards, loading, error, fetchData };
+  return { departments, disabledDepartments, complaints, staff, wards, loading, error, fetchData };
 };

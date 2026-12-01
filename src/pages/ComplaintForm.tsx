@@ -40,6 +40,7 @@ export const ComplaintForm: React.FC = () => {
   const [originalFile, setOriginalFile] = useState<File | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const [extraPhotos, setExtraPhotos] = useState<Array<{ original: File; preview: string }>>([]);
   const [watermarking, setWatermarking] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
@@ -196,6 +197,7 @@ export const ComplaintForm: React.FC = () => {
     setOriginalFile(null);
     setPhotoFile(null);
     setPreview(null);
+    setExtraPhotos([]);
   };
 
   /* ─────────────────────────────────────────────
@@ -222,6 +224,23 @@ export const ComplaintForm: React.FC = () => {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedDept?.id, locationReady, loc.latitude, loc.longitude]);
+
+  const stampFileForUpload = async (file: File, fallback?: File): Promise<File> => {
+    if (!selectedDept) return fallback || file;
+    try {
+      return await watermarkPhoto(file, {
+        latitude: loc.latitude,
+        longitude: loc.longitude,
+        accuracy: loc.accuracy,
+        address: loc.address,
+        timestamp: new Date(),
+        appName: 'Swachh 311 · IMC',
+        departmentName: selectedDept.name,
+      });
+    } catch {
+      return fallback || file;
+    }
+  };
 
   /* ─────────────────────────────────────────────
      Submit — always re-stamp from originalFile right before upload
@@ -267,20 +286,7 @@ export const ComplaintForm: React.FC = () => {
     try {
       // Re-stamp right before upload so the file we ship is ALWAYS
       //    the watermarked version with the current GPS + dept values.
-      let stampedForUpload: File = photoFile || originalFile;
-      try {
-        stampedForUpload = await watermarkPhoto(originalFile, {
-          latitude: loc.latitude,
-          longitude: loc.longitude,
-          accuracy: loc.accuracy,
-          address: loc.address,
-          timestamp: new Date(),
-          appName: 'Swachh 311 · IMC',
-          departmentName: selectedDept.name,
-        });
-      } catch {
-        stampedForUpload = photoFile || originalFile;
-      }
+      const stampedForUpload = await stampFileForUpload(originalFile, photoFile || originalFile);
 
       if (stampedForUpload === originalFile) {
         console.warn(
@@ -297,6 +303,14 @@ export const ComplaintForm: React.FC = () => {
             : 'Photo upload failed. Please try again.'
         );
       }
+
+      const extraUrls: string[] = [];
+      for (const extra of extraPhotos.slice(0, 2)) {
+        const stampedExtra = await stampFileForUpload(extra.original, extra.original);
+        const uploadedExtra = await uploadPhoto(stampedExtra);
+        if (uploadedExtra) extraUrls.push(uploadedExtra);
+      }
+      const allPhotoUrls = [photoUrl, ...extraUrls];
 
       const matchedDbWard = activeWard
         ? dbWards.find((w) => w.ward_number === activeWard.ward_number)
@@ -316,6 +330,7 @@ export const ComplaintForm: React.FC = () => {
         longitude: loc.longitude ?? null,
         address: loc.address ?? null,
         photo_url: photoUrl,
+        photo_urls: allPhotoUrls,
         created_by: user?.id || null,
       });
 
@@ -766,6 +781,88 @@ export const ComplaintForm: React.FC = () => {
                   {loc.address ||
                     `${loc.latitude?.toFixed(4)}, ${loc.longitude?.toFixed(4)}`}
                 </span>
+              </div>
+            )}
+
+            {preview && (
+              <div
+                style={{
+                  marginTop: 10,
+                  padding: '10px 12px',
+                  borderRadius: 10,
+                  background: 'rgba(255,255,255,0.7)',
+                  border: '1px dashed var(--theme-component-border, #bfbfbf)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--gray-700)' }}>
+                    {language === 'hi'
+                      ? `अतिरिक्त साक्ष्य फोटो (${extraPhotos.length}/2 वैकल्पिक)`
+                      : `Additional Evidence Photos (${extraPhotos.length}/2 optional)`}
+                  </span>
+                  {extraPhotos.length < 2 && (
+                    <label
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        padding: '5px 10px',
+                        borderRadius: 8,
+                        background: '#146C94',
+                        color: '#fff',
+                        fontSize: '0.74rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      + {language === 'hi' ? 'फोटो जोड़ें' : 'Add Photo'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        style={{ display: 'none' }}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!f || extraPhotos.length >= 2) return;
+                          setExtraPhotos((prev) => [...prev, { original: f, preview: URL.createObjectURL(f) }]);
+                        }}
+                      />
+                    </label>
+                  )}
+                </div>
+
+                {extraPhotos.length > 0 && (
+                  <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+                    {extraPhotos.map((item, idx) => (
+                      <div key={idx} style={{ position: 'relative', width: 72, height: 72, borderRadius: 8, overflow: 'hidden', border: '1px solid #cbd5e1' }}>
+                        <img src={item.preview} alt={`Extra ${idx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        <button
+                          type="button"
+                          onClick={() => setExtraPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                          title={language === 'hi' ? 'हटाएं' : 'Remove'}
+                          style={{
+                            position: 'absolute',
+                            top: 2,
+                            right: 2,
+                            width: 20,
+                            height: 20,
+                            borderRadius: '50%',
+                            border: 'none',
+                            background: 'rgba(15,23,42,0.75)',
+                            color: '#fff',
+                            fontSize: 12,
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                            lineHeight: 1,
+                          }}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>

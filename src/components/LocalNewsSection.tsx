@@ -67,6 +67,7 @@ export const LocalNewsSection: React.FC = () => {
         const { data } = await supabase
           .from('local_news')
           .select('*')
+          .eq('status', 'approved')
           .order('created_at', { ascending: false })
           .limit(4);
 

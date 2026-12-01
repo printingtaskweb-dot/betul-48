@@ -910,20 +910,54 @@ export const ProfilePage: React.FC = () => {
                       boxShadow: '0 2px 8px rgba(0,0,0,0.03)',
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                      <span
-                        style={{
-                          fontSize: '0.72rem',
-                          padding: '2px 8px',
-                          borderRadius: 999,
-                          background: '#e0f2fe',
-                          color: '#0284c7',
-                          fontWeight: 700,
-                          textTransform: 'capitalize',
-                        }}
-                      >
-                        {thought.category}
-                      </span>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 8, flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <span
+                          style={{
+                            fontSize: '0.72rem',
+                            padding: '2px 8px',
+                            borderRadius: 999,
+                            background: '#e0f2fe',
+                            color: '#0284c7',
+                            fontWeight: 700,
+                            textTransform: 'capitalize',
+                          }}
+                        >
+                          {thought.category}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: '0.68rem',
+                            padding: '2px 8px',
+                            borderRadius: 999,
+                            fontWeight: 800,
+                            background:
+                              thought.status === 'approved'
+                                ? '#dcfce7'
+                                : thought.status === 'rejected'
+                                ? '#fee2e2'
+                                : '#fef3c7',
+                            color:
+                              thought.status === 'approved'
+                                ? '#166534'
+                                : thought.status === 'rejected'
+                                ? '#991b1b'
+                                : '#92400e',
+                          }}
+                        >
+                          {thought.status === 'approved'
+                            ? language === 'hi'
+                              ? 'स्वीकृत (लाइव)'
+                              : 'Approved'
+                            : thought.status === 'rejected'
+                            ? language === 'hi'
+                              ? 'अस्वीकृत'
+                              : 'Rejected'
+                            : language === 'hi'
+                            ? 'समीक्षाधीन'
+                            : 'Pending Review'}
+                        </span>
+                      </div>
                       <span style={{ fontSize: '0.74rem', color: '#888' }}>
                         {formatDate(thought.created_at, language)}
                       </span>

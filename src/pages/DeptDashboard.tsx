@@ -18,6 +18,8 @@ import VerifierDashboard from './VerifierDashboard';
 import type { Ward } from '../lib/wardTypes';
 import { countBoundaryCorners } from '../lib/wardTypes';
 import { mergeWithOfficialBetulWards } from '../data/betulWardBoundaries';
+import { stampResolutionPhoto } from '../lib/watermarkPhoto';
+import { buildComplaintsCsv, downloadCsvFile } from '../lib/csvExport';
 import { isComplaintInWard } from './admin/municipal/utils/complaintWard';
 import { InteractiveWardComplaintMap } from '../components/maps/InteractiveWardComplaintMap';
 import {
@@ -25,10 +27,10 @@ import {
   AlertCircle, XCircle, Camera,
   Phone, User, Hash,
   ChevronDown, ChevronUp, LogOut, RefreshCw,
-  Inbox, CheckSquare, Plus, Layers, Briefcase,
+  Inbox, CheckSquare, Layers, Briefcase,
   FileText, ShieldAlert,
   ArrowRight, Info, Users, Award, Mail, MapPin,
-  Navigation, ArrowLeft, LayoutDashboard, Compass, ChevronRight, Home as HomeIcon,
+  Navigation, ArrowLeft, LayoutDashboard, Compass, ChevronRight, Home as HomeIcon, Download,
 } from 'lucide-react';
 import { DepartmentServiceIcon } from '../components/common/DepartmentServiceIcon';
 
@@ -99,7 +101,20 @@ function ResolveModal({ complaint, resolvedBy, language, onClose, onResolved, re
     e.preventDefault();
     if (!note.trim()) { setErr(hi ? 'नोट आवश्यक है' : 'Resolution note is required'); return; }
     setSubmitting(true);
-    const ok = await resolveComplaint(complaint.id, note, photo, resolvedBy);
+    let uploadPhoto = photo;
+    if (photo) {
+      try {
+        uploadPhoto = await stampResolutionPhoto(photo, {
+          fallbackLatitude: complaint.latitude,
+          fallbackLongitude: complaint.longitude,
+          address: complaint.address,
+          departmentName: complaint.dept_name || null,
+        });
+      } catch {
+        uploadPhoto = photo;
+      }
+    }
+    const ok = await resolveComplaint(complaint.id, note, uploadPhoto, resolvedBy);
     if (ok) { onResolved(); onClose(); }
     else { setErr(hi ? 'कुछ गड़बड़ हुई। दोबारा कोशिश करें।' : 'Something went wrong. Try again.'); }
     setSubmitting(false);
@@ -219,219 +234,6 @@ function ResolveModal({ complaint, resolvedBy, language, onClose, onResolved, re
               }}
             >
               {submitting ? '...' : <><CheckCircle size={16} /> {hi ? 'हल के रूप में चिह्नित करें' : 'Mark as Resolved'}</>}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
-// ─── Create Department Modal ────────────────────────────────────────────────
-interface CreateDeptModalProps {
-  language: 'en' | 'hi';
-  onClose: () => void;
-  onCreated: () => void;
-}
-
-const EMOJI_OPTIONS = ['apartment', 'cleaning_services', 'water_drop', 'lightbulb', 'edit_road', 'park', 'fire_truck', 'local_hospital', 'construction', 'assignment', 'bolt', 'directions_bus', 'pets', 'shield', 'eco', 'shower'];
-const COLOR_OPTIONS = ['#146C94', '#0E526F', '#0E526F', '#831843', '#9d174d', '#701a75', '#581c87', '#312e81', '#1e3a8a'];
-
-function CreateDeptModal({ language, onClose, onCreated }: CreateDeptModalProps) {
-  const [name, setName] = useState('');
-  const [slug, setSlug] = useState('');
-  const [icon, setIcon] = useState('apartment');
-  const [color, setColor] = useState('#146C94');
-  const [description, setDescription] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const hi = language === 'hi';
-
-  const handleNameChange = (val: string) => {
-    setName(val);
-    const autoSlug = val
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '');
-    setSlug(autoSlug);
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim()) {
-      setErr(hi ? 'विभाग का नाम आवश्यक है' : 'Department name is required');
-      return;
-    }
-    const cleanSlug = (slug || name.toLowerCase()).trim().replace(/[^a-z0-9_-]/g, '');
-    if (!cleanSlug) {
-      setErr(hi ? 'मान्य स्लग आवश्यक है' : 'Valid slug is required');
-      return;
-    }
-
-    setSubmitting(true);
-    setErr(null);
-
-    try {
-      const { error: insErr } = await supabase
-        .from('departments')
-        .insert({
-          name: name.trim(),
-          slug: cleanSlug,
-          icon,
-          color,
-          description: description.trim() || null,
-          is_active: true,
-          is_custom: true,
-        });
-
-      if (insErr) throw insErr;
-      onCreated();
-      onClose();
-    } catch (error: any) {
-      setErr(error?.message || 'Failed to create department');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const lbl: React.CSSProperties = { display: 'block', fontWeight: 700, fontSize: '0.85rem', marginBottom: 6, color: 'var(--gray-800)' };
-  const inp: React.CSSProperties = {
-    width: '100%', padding: '11px 14px', borderRadius: 'var(--radius-md)',
-    border: '1.5px solid var(--theme-component-border, #bfbfbf)',
-    background: 'var(--theme-bg, #F6F1F1)', fontSize: '0.9rem',
-    outline: 'none', boxSizing: 'border-box',
-  };
-
-  return (
-    <div style={{
-      position: 'fixed', inset: 0, zIndex: 1000,
-      background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(3px)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      padding: '16px',
-    }}>
-      <div style={{
-        width: '100%', maxWidth: 520,
-        background: 'var(--theme-component, #d9d9d9)', borderRadius: 'var(--radius-xl)',
-        boxShadow: '0 20px 60px rgba(0,0,0,0.3)',
-        overflow: 'hidden', maxHeight: '90vh', overflowY: 'auto',
-        border: '1.5px solid var(--theme-component-border, #bfbfbf)',
-      }}>
-        <div style={{ background: 'var(--primary-gradient, linear-gradient(135deg, #146C94, #0E526F))', padding: '20px 24px' }}>
-          <h2 style={{ margin: 0, color: '#fff', fontSize: '1.15rem', fontWeight: 800 }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><span className="material-symbols-rounded" style={{ fontSize: 18 }}>apartment</span><span>{hi ? 'नया विभाग / श्रेणी जोड़ें' : 'Create New Department / Category'}</span></span>
-          </h2>
-          <p style={{ margin: '4px 0 0', color: 'rgba(255,255,255,0.85)', fontSize: '0.82rem' }}>
-            {hi ? 'संस्थान प्रमुख द्वारा नागरिक सेवाओं के लिए नया अनुभाग' : 'Organization Head can add municipal service verticals'}
-          </p>
-        </div>
-
-        <form onSubmit={handleSubmit} style={{ padding: '24px' }}>
-          {err && (
-            <div style={{ padding: '10px 14px', background: '#fef2f2', border: '1px solid #fecaca',
-              borderRadius: 'var(--radius-md)', color: '#dc2626', fontSize: '0.83rem', marginBottom: 18 }}>
-              {err}
-            </div>
-          )}
-
-          <div style={{ marginBottom: 16 }}>
-            <label style={lbl}>{hi ? 'विभाग का नाम *' : 'Department Name *'}</label>
-            <input
-              type="text"
-              required
-              placeholder={hi ? 'उदा. ठोस अपशिष्ट प्रबंधन या मार्ग प्रकाश' : 'e.g. Parks & Horticulture / Water Works'}
-              value={name}
-              onChange={e => handleNameChange(e.target.value)}
-              style={inp}
-            />
-          </div>
-
-          <div style={{ marginBottom: 16 }}>
-            <label style={lbl}>{hi ? 'सिस्टम स्लग (पहचानकर्ता) *' : 'System Slug (Unique identifier) *'}</label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. parks-horticulture"
-              value={slug}
-              onChange={e => setSlug(e.target.value)}
-              style={{ ...inp, padding: '10px 14px', fontSize: '0.88rem', fontFamily: 'monospace' }}
-            />
-          </div>
-
-          <div style={{ marginBottom: 16 }}>
-            <label style={lbl}>{hi ? 'आइकन प्रतीक' : 'Department Icon'}</label>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {EMOJI_OPTIONS.map(em => (
-                <button
-                  type="button"
-                  key={em}
-                  onClick={() => setIcon(em)}
-                  style={{
-                    width: 38, height: 38, borderRadius: 8, fontSize: '1.2rem',
-                    border: icon === em ? '2px solid var(--theme-primary, #146C94)' : '1px solid var(--theme-component-border, #bfbfbf)',
-                    background: icon === em ? 'var(--theme-bg, #F6F1F1)' : 'rgba(255,255,255,0.4)',
-                    cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  }}
-                >
-                  {em}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div style={{ marginBottom: 16 }}>
-            <label style={lbl}>{hi ? 'थीम रंग' : 'Department Accent Color'}</label>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {COLOR_OPTIONS.map(c => (
-                <div
-                  key={c}
-                  onClick={() => setColor(c)}
-                  style={{
-                    width: 32, height: 32, borderRadius: '50%', background: c, cursor: 'pointer',
-                    border: color === c ? '3px solid #fff' : '2px solid transparent',
-                    boxShadow: color === c ? '0 0 0 2px #146C94' : 'none',
-                  }}
-                />
-              ))}
-            </div>
-          </div>
-
-          <div style={{ marginBottom: 20 }}>
-            <label style={lbl}>{hi ? 'विभाग का विवरण' : 'Description'}</label>
-            <textarea
-              rows={3}
-              placeholder={hi ? 'इस विभाग द्वारा हल की जाने वाली नागरिक समस्याओं का विवरण...' : 'Scope of work handled by this municipal department...'}
-              value={description}
-              onChange={e => setDescription(e.target.value)}
-              style={{ ...inp, padding: '10px 12px', fontSize: '0.85rem', fontFamily: 'var(--font-primary)', resize: 'vertical' }}
-            />
-          </div>
-
-          <div style={{ display: 'flex', gap: 10 }}>
-            <button
-              type="button"
-              onClick={onClose}
-              style={{
-                flex: 1, padding: '12px', border: '1.5px solid var(--theme-component-border, #bfbfbf)',
-                borderRadius: 'var(--radius-md)', background: 'var(--theme-bg, #F6F1F1)',
-                color: 'var(--gray-800)', fontWeight: 700, cursor: 'pointer', fontSize: '0.88rem',
-              }}
-            >
-              {hi ? 'रद्द करें' : 'Cancel'}
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              style={{
-                flex: 2, padding: '12px', border: 'none',
-                borderRadius: 'var(--radius-md)',
-                background: submitting ? 'var(--gray-300)' : 'var(--primary-gradient, linear-gradient(135deg, #146C94, #0E526F))',
-                color: '#fff', fontWeight: 800, cursor: submitting ? 'not-allowed' : 'pointer',
-                fontSize: '0.9rem', display: 'flex', alignItems: 'center',
-                justifyContent: 'center', gap: 7,
-              }}
-            >
-              {submitting ? '...' : <><Plus size={16} /> {hi ? 'विभाग जोड़ें' : 'Create Department'}</>}
             </button>
           </div>
         </form>
@@ -662,7 +464,7 @@ function ComplaintDetailCard({
 
 // ─── Main Department Dashboard ──────────────────────────────────────────────
 export default function DeptDashboard() {
-  const { user, language, isAdmin } = useAuth();
+  const { user, profile: authProfile, language, isAdmin } = useAuth();
   const navigate = useNavigate();
   const hi = language === 'hi';
 
@@ -718,7 +520,6 @@ export default function DeptDashboard() {
 
   const [resolving, setResolving] = useState<DeptComplaint | null>(null);
   const [allotting, setAllotting] = useState<DeptComplaint | null>(null);
-  const [showCreateDept, setShowCreateDept] = useState(false);
 
   const [allDepartments, setAllDepartments] = useState<Department[]>([]);
   const [staffList, setStaffList] = useState<StaffMember[]>([]);
@@ -1355,6 +1156,26 @@ export default function DeptDashboard() {
                 display: 'flex', alignItems: 'center', gap: 5 }}>
               <RefreshCw size={13} /> {hi ? 'रिफ्रेश' : 'Refresh'}
             </button>
+            {(isAdmin || myTier <= 2 || Boolean(authProfile?.can_export_data)) && shownComplaints.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const csv = buildComplaintsCsv(
+                    shownComplaints.map((c) => ({ ...c, department: { name: c.dept_name } })),
+                    { maskPhones: myTier === 6 },
+                  );
+                  downloadCsvFile(`betul-dept-complaints-${new Date().toISOString().slice(0, 10)}.csv`, csv);
+                }}
+                style={{
+                  padding: '10px 14px', border: '1.5px solid #b7dae4',
+                  borderRadius: 'var(--radius-md)', background: '#f0f7f9',
+                  color: '#146C94', fontWeight: 800, fontSize: '0.88rem', cursor: 'pointer',
+                  display: 'flex', alignItems: 'center', gap: 5,
+                }}
+              >
+                <Download size={13} /> {hi ? 'CSV निर्यात' : 'Export CSV'}
+              </button>
+            )}
           </form>
         </div>
       ) : (
@@ -1372,6 +1193,26 @@ export default function DeptDashboard() {
                 style={{ width: '100%', padding: '8px 10px 8px 30px', border: '1.5px solid #e2e8f0', borderRadius: 10, fontSize: '0.8rem', outline: 'none', boxSizing: 'border-box', background: '#f8fafc' }}
               />
             </div>
+            {(isAdmin || myTier <= 2 || Boolean(authProfile?.can_export_data)) && shownComplaints.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const csv = buildComplaintsCsv(
+                    shownComplaints.map((c) => ({ ...c, department: { name: c.dept_name } })),
+                    { maskPhones: myTier === 6 },
+                  );
+                  downloadCsvFile(`betul-dept-complaints-${new Date().toISOString().slice(0, 10)}.csv`, csv);
+                }}
+                title={hi ? 'CSV निर्यात करें' : 'Export CSV'}
+                style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 4, padding: '7px 10px',
+                  borderRadius: 10, border: '1.5px solid #b7dae4', background: '#f0f7f9',
+                  color: '#146C94', fontSize: '0.76rem', fontWeight: 800, cursor: 'pointer', flexShrink: 0,
+                }}
+              >
+                <Download size={13} /> CSV
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setMobileFilterOpen(!mobileFilterOpen)}
@@ -1578,18 +1419,6 @@ export default function DeptDashboard() {
                       : (hi ? 'आपके विभाग के अधीन सभी क्षेत्र अधिकारी, पर्यवेक्षक और फील्ड कर्मचारियों का विवरण।' : 'Inspect your assigned workers, their contact info, and task resolution rates.')}
                   </p>
                 </div>
-
-                {orgLevel && (
-                  <button
-                    onClick={() => setShowCreateDept(true)}
-                    style={{ padding: '8px 16px', borderRadius: 'var(--radius-sm)',
-                      background: 'var(--primary-gradient, linear-gradient(135deg, #146C94, #0E526F))',
-                      color: '#fff', border: 'none', fontWeight: 800, fontSize: '0.84rem', cursor: 'pointer',
-                      display: 'flex', alignItems: 'center', gap: 6 }}
-                  >
-                    <Plus size={15} /> {hi ? 'नया विभाग जोड़ें' : 'Create New Department'}
-                  </button>
-                )}
               </div>
 
               {/* Department Selector Pills (for Org Level) */}
@@ -2462,17 +2291,6 @@ export default function DeptDashboard() {
                 <Info size={16} color="var(--theme-primary, #146C94)" style={{ flexShrink: 0 }} />
                 <span>{bannerText}</span>
               </div>
-              {orgLevel && (
-                <button
-                  onClick={() => setShowCreateDept(true)}
-                  style={{ padding: '7px 14px', borderRadius: 'var(--radius-sm)',
-                    background: 'var(--primary-gradient, linear-gradient(135deg, #146C94, #0E526F))',
-                    color: '#fff', border: 'none', fontWeight: 800, fontSize: '0.82rem', cursor: 'pointer',
-                    display: 'flex', alignItems: 'center', gap: 6 }}
-                >
-                  <Plus size={14} /> {hi ? 'नया विभाग जोड़ें' : 'Create New Department'}
-                </button>
-              )}
             </div>
             <HierarchyFlow myTier={myTier} targetTier={nextTier} language={language} />
           </div>
@@ -2517,6 +2335,7 @@ export default function DeptDashboard() {
               complaints={visibleComplaints}
               wards={wards}
               language={language}
+              canAllot={(c) => canAllotComplaint(viewer, c.department_id)}
               onAllocate={(c) => setAllotting(c)}
             />
           )}
@@ -2785,6 +2604,7 @@ export default function DeptDashboard() {
                   complaints={visibleComplaints}
                   wards={wards}
                   language={language}
+                  canAllot={(c) => canAllotComplaint(viewer, c.department_id)}
                   onAllocate={(c) => setAllotting(c)}
                 />
               )}
@@ -2889,17 +2709,6 @@ export default function DeptDashboard() {
           onClose={() => setResolving(null)}
           onResolved={() => fetchComplaints(statusFilter, search)}
           resolveComplaint={resolveComplaint}
-        />
-      )}
-
-      {showCreateDept && orgLevel && (
-        <CreateDeptModal
-          language={language}
-          onClose={() => setShowCreateDept(false)}
-          onCreated={() => {
-            loadDepartmentsAndStaff();
-            fetchComplaints(statusFilter, search);
-          }}
         />
       )}
     </div>

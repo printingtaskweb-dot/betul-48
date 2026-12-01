@@ -43,6 +43,7 @@ export function useComplaints(departmentSlug?: string) {
     longitude: number | null;
     address: string | null;
     photo_url: string | null;
+    photo_urls?: string[] | null;
     created_by?: string | null;
   }) => {
     const { data, error } = await supabase
@@ -50,6 +51,16 @@ export function useComplaints(departmentSlug?: string) {
       .insert(payload)
       .select()
       .single();
+    if (error && payload.photo_urls && /photo_urls/i.test(error.message || '')) {
+      const { photo_urls: _omit, ...legacyPayload } = payload;
+      const fallback = await supabase
+        .from('complaints')
+        .insert(legacyPayload)
+        .select()
+        .single();
+      if (fallback.error) throw fallback.error;
+      return fallback.data;
+    }
     if (error) throw error;
     return data;
   };
@@ -80,17 +91,19 @@ export function useDepartments() {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    supabase
+  const refetch = async () => {
+    const { data } = await supabase
       .from('departments')
       .select('*')
       .eq('is_active', true)
-      .order('name')
-      .then(({ data }) => {
-        setDepartments(data || []);
-        setLoading(false);
-      });
+      .order('name');
+    setDepartments(data || []);
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    void refetch();
   }, []);
 
-  return { departments, loading };
+  return { departments, loading, refetch };
 }

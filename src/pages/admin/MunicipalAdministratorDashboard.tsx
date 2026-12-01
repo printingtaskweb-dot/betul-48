@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { RoleGuard } from '../../components/auth/RoleGuard';
+import { canAllotComplaint } from '../../lib/hierarchy';
 import { useDeptComplaints } from '../../hooks/useDeptComplaints';
 import { AllotModal } from '../../components/dept/AllotModal';
 import type { AllotTarget } from '../../components/dept/AllotModal';
@@ -52,7 +53,7 @@ const MunicipalAdministratorDashboardContent: React.FC<MunicipalAdministratorDas
   embedded = false,
 }) => {
   const navigate = useNavigate();
-  const { user, profile, isAdmin, loading: authLoading, signOut } = useAuth();
+  const { user, profile, isAdmin, loading: authLoading, language, setLanguage, signOut } = useAuth();
   const { assignComplaint } = useDeptComplaints('all');
 
   const canOpenAdminConsole = Boolean(
@@ -67,7 +68,7 @@ const MunicipalAdministratorDashboardContent: React.FC<MunicipalAdministratorDas
     navigate('/');
   };
 
-  const { departments, complaints, staff, wards, loading, error: dataError, fetchData } = useMunicipalData();
+  const { departments, disabledDepartments, complaints, staff, wards, loading, error: dataError, fetchData } = useMunicipalData();
 
   const { viewer, myTier, isDeputyOrHigher, scopedComplaints, visibleDepartments } =
     useViewerScope(complaints, departments, wards);
@@ -410,6 +411,26 @@ const MunicipalAdministratorDashboardContent: React.FC<MunicipalAdministratorDas
             )}
 
             <button
+              type="button"
+              onClick={() => setLanguage(language === 'en' ? 'hi' : 'en')}
+              title="Switch language"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                padding: '6px 10px',
+                borderRadius: 8,
+                border: '1px solid #b7dae4',
+                background: '#ffffff',
+                color: '#146C94',
+                fontWeight: 800,
+                cursor: 'pointer',
+                fontSize: '0.74rem',
+              }}
+            >
+              {language === 'en' ? 'हिंदी' : 'EN'}
+            </button>
+
+            <button
               onClick={() => navigate('/profile')}
               style={{
                 display: 'inline-flex',
@@ -546,6 +567,7 @@ const MunicipalAdministratorDashboardContent: React.FC<MunicipalAdministratorDas
             staffById={staffById}
             staff={staff}
             viewer={viewer}
+            canExport={Boolean(viewer.is_admin || myTier <= 2 || profile?.can_export_data)}
             onShowDetail={setDetail}
             onAllot={setAllotting}
             onBulkAllot={handleBulkAllot}
@@ -583,16 +605,20 @@ const MunicipalAdministratorDashboardContent: React.FC<MunicipalAdministratorDas
             setDeptFilter={setDeptFilter}
             setActiveTab={setActiveTab}
             isDeputyOrHigher={isDeputyOrHigher}
+            canManageDepartments={canManageWards}
+            disabledDepartments={disabledDepartments}
+            onDepartmentsChanged={fetchData}
           />
         )}
 
-        {activeTab === 'ward-manager' && canManageWards && <WardManager language="en" />}
+        {activeTab === 'ward-manager' && canManageWards && <WardManager language={language} />}
 
         {activeTab === 'location-viewer' && (
           <LocationFilterPanel
             complaints={scopedComplaints as unknown as any}
             wards={wards}
-            language="en"
+            language={language}
+            canAllot={(c) => canAllotComplaint(viewer, c.department_id)}
             onAllocate={(c: any) => handleAllocateFromLocationFilter(c.id)}
           />
         )}
@@ -778,6 +804,7 @@ const MunicipalAdministratorDashboardContent: React.FC<MunicipalAdministratorDas
                   staffById={staffById}
                   staff={staff}
                   viewer={viewer}
+                  canExport={Boolean(viewer.is_admin || myTier <= 2 || profile?.can_export_data)}
                   onShowDetail={setDetail}
                   onAllot={setAllotting}
                   onBulkAllot={handleBulkAllot}
@@ -815,16 +842,20 @@ const MunicipalAdministratorDashboardContent: React.FC<MunicipalAdministratorDas
                   setDeptFilter={setDeptFilter}
                   setActiveTab={setActiveTab}
                   isDeputyOrHigher={isDeputyOrHigher}
+                  canManageDepartments={canManageWards}
+                  disabledDepartments={disabledDepartments}
+                  onDepartmentsChanged={fetchData}
                 />
               )}
 
-              {activeTab === 'ward-manager' && canManageWards && <WardManager language="en" />}
+              {activeTab === 'ward-manager' && canManageWards && <WardManager language={language} />}
 
               {activeTab === 'location-viewer' && (
                 <LocationFilterPanel
                   complaints={scopedComplaints as unknown as any}
                   wards={wards}
-                  language="en"
+                  language={language}
+                  canAllot={(c) => canAllotComplaint(viewer, c.department_id)}
                   onAllocate={(c: any) => handleAllocateFromLocationFilter(c.id)}
                 />
               )}
@@ -956,6 +987,7 @@ const MunicipalAdministratorDashboardContent: React.FC<MunicipalAdministratorDas
           viewer={viewer}
           onClose={() => setDetail(null)}
           onAllot={() => { setAllotting(detail); setDetail(null); }}
+          onUpdated={fetchData}
         />
       )}
 
@@ -975,7 +1007,7 @@ const MunicipalAdministratorDashboardContent: React.FC<MunicipalAdministratorDas
           } as AllotTarget}
           viewer={viewer}
           staffList={staff}
-          language="en"
+          language={language}
           onClose={() => { setAllotting(null); setBulkIds(null); }}
           onAllotted={async () => {
             await fetchData();

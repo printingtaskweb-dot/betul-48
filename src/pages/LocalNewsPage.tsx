@@ -320,14 +320,14 @@ export const LocalNewsPage: React.FC = () => {
         author_name: authorName.trim() || profile?.full_name || 'Citizen',
         author_phone: profile?.phone || null,
         author_id: user?.id || null,
-        status: 'approved',
+        status: 'pending',
         likes_count: 0,
         views_count: 1,
         reshares_count: 0,
         comments_count: 0,
       };
 
-      const { data, error } = await supabase.from('local_news').insert(newPostPayload).select().single();
+      const { error } = await supabase.from('local_news').insert(newPostPayload).select().single();
 
       if (error) {
         const minimalPayload = {
@@ -337,22 +337,17 @@ export const LocalNewsPage: React.FC = () => {
           photo_url: uploadedPhotoUrl,
           author_name: authorName.trim() || profile?.full_name || 'Citizen',
           author_phone: profile?.phone || null,
-          status: 'approved',
+          status: 'pending',
           likes_count: 0,
         };
         const fallbackRes = await supabase.from('local_news').insert(minimalPayload).select().single();
         if (fallbackRes.error) throw fallbackRes.error;
-        if (fallbackRes.data) {
-          setPosts((prev) => [fallbackRes.data, ...prev]);
-        }
-      } else if (data) {
-        setPosts((prev) => [data, ...prev]);
       }
 
       showToast(
         language === 'hi'
-          ? 'आपका विचार तुरंत पोस्ट हो गया!'
-          : 'Your thought is posted to Betul feed!'
+          ? 'आपका विचार मॉडरेशन के लिए भेजा गया है! एडमिन स्वीकृति के बाद यह लाइव दिखाई देगा।'
+          : 'Submitted for moderation! Your post will appear publicly after admin approval.'
       );
 
       setContent('');

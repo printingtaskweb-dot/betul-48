@@ -826,3 +826,47 @@ function sanitizeName(name: string): string {
     name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100) || 'photo.jpg'
   );
 }
+
+/**
+ * Stamps a resolution/completion proof photo with live GPS (falling back to the
+ * complaint coordinates if GPS cannot be locked quickly) and timestamp watermark.
+ */
+export async function stampResolutionPhoto(
+  file: File,
+  opts: {
+    fallbackLatitude?: number | null;
+    fallbackLongitude?: number | null;
+    address?: string | null;
+    departmentName?: string | null;
+  } = {},
+): Promise<File> {
+  let latitude = opts.fallbackLatitude ?? null;
+  let longitude = opts.fallbackLongitude ?? null;
+  let accuracy: number | null = null;
+
+  if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
+    try {
+      const pos = await new Promise<GeolocationPosition>((resolve, reject) =>
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: true,
+          timeout: 3500,
+          maximumAge: 15000,
+        }),
+      );
+      latitude = pos.coords.latitude;
+      longitude = pos.coords.longitude;
+      accuracy = pos.coords.accuracy;
+    } catch {
+      // Keep fallback coordinates when field GPS is unavailable/denied.
+    }
+  }
+
+  return watermarkPhoto(file, {
+    latitude,
+    longitude,
+    accuracy,
+    address: opts.address || null,
+    timestamp: new Date(),
+    departmentName: opts.departmentName ? `${opts.departmentName} (Resolved)` : 'Resolution Proof',
+  });
+}

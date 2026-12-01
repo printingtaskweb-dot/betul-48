@@ -11,6 +11,7 @@ export interface ComplaintRecord {
   longitude: number | null;
   address: string | null;
   photo_url: string | null;
+  photo_urls?: string[] | null;
   status: string;
   created_at: string;
   assigned_to: string | null;
@@ -21,6 +22,13 @@ export interface ComplaintRecord {
   updated_at?: string | null;
   assigned_by?: string | null;
   assigned_at?: string | null;
+  deadline_at?: string | null;
+  sla_paused?: boolean | null;
+  sla_paused_at?: string | null;
+  total_pause_duration_minutes?: number | null;
+  rework_count?: number | null;
+  closed_at?: string | null;
+  reopen_eligible_until?: string | null;
   location?: unknown;
   department?: { name: string; icon: string } | null;
   ward?: Ward | null;
@@ -52,6 +60,10 @@ export interface DepartmentRow {
   name: string;
   slug: string;
   icon: string;
+  description?: string | null;
+  color?: string | null;
+  is_active?: boolean | null;
+  is_custom?: boolean | null;
 }
 
 export interface NearbyComplaint {

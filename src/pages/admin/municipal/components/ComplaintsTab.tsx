@@ -10,12 +10,14 @@ import {
   User,
   Calendar,
   AlertTriangle,
+  Download,
 } from 'lucide-react';
 import { DepartmentServiceIcon } from '../../../../components/common/DepartmentServiceIcon';
 import { card, outlineBtn, primaryBtn } from '../styles';
 import { BORDER, PRIMARY } from '../constants';
 import { isDone, statusStyle } from '../utils/statusStyle';
 import { getTier, canAllotComplaint, TIER_LABEL } from '../../../../lib/hierarchy';
+import { buildComplaintsCsv, downloadCsvFile } from '../../../../lib/csvExport';
 import type { StaffMember, Viewer } from '../../../../lib/hierarchy';
 import type { Ward } from '../../../../lib/wardTypes';
 import type { ComplaintRecord, DepartmentRow } from '../types';
@@ -27,15 +29,25 @@ interface Props {
   staffById: Record<string, StaffMember>;
   staff: StaffMember[];
   viewer: Viewer;
+  canExport?: boolean;
   onShowDetail: (c: ComplaintRecord) => void;
   onAllot: (c: ComplaintRecord) => void;
   onBulkAllot: (ids: string[]) => void;
 }
 
 export const ComplaintsTab: React.FC<Props> = ({
-  filtered, wards, departments, staffById, staff, viewer, onShowDetail, onAllot, onBulkAllot,
+  filtered, wards, departments, staffById, staff, viewer, canExport = false, onShowDetail, onAllot, onBulkAllot,
 }) => {
   const [selection, setSelection] = useState<Set<string>>(new Set());
+
+  const handleExportCsv = () => {
+    const maskPhones =
+      viewer.role === 'management_viewer' ||
+      (!viewer.is_admin && getTier(viewer.role, viewer.hierarchy_code, viewer.authority_role) >= 6);
+    const csv = buildComplaintsCsv(filtered, { maskPhones });
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadCsvFile(`betul-complaints-${stamp}.csv`, csv);
+  };
 
   const toggle = (id: string) => {
     const next = new Set(selection);
@@ -135,17 +147,24 @@ export const ComplaintsTab: React.FC<Props> = ({
           </div>
         </div>
 
-        {selection.size > 0 && (
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <span style={{ fontSize: '0.78rem', fontWeight: 800, color: PRIMARY }}>
-              {selection.size} selected
-            </span>
-            <button onClick={clearSelection} style={outlineBtn}>Clear</button>
-            <button onClick={() => onBulkAllot(Array.from(selection))} style={primaryBtn}>
-              <Briefcase size={13} /> Bulk Allot
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          {canExport && filtered.length > 0 && (
+            <button onClick={handleExportCsv} style={outlineBtn} title="Export current filtered list to CSV">
+              <Download size={13} /> Export CSV
             </button>
-          </div>
-        )}
+          )}
+          {selection.size > 0 && (
+            <>
+              <span style={{ fontSize: '0.78rem', fontWeight: 800, color: PRIMARY }}>
+                {selection.size} selected
+              </span>
+              <button onClick={clearSelection} style={outlineBtn}>Clear</button>
+              <button onClick={() => onBulkAllot(Array.from(selection))} style={primaryBtn}>
+                <Briefcase size={13} /> Bulk Allot
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       {/* Cascade preview */}

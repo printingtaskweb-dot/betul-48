@@ -203,7 +203,7 @@ const GENERIC_DEFAULT_DESIGNATIONS: Designation[] = [
 
   /* ---------- derived ---------- */
   const isDeptRole = roleKey.startsWith('dept:');
-  const needsOfficer = !['municipal_commissioner', 'control_room', 'verification_officer'].includes(roleKey);
+  const needsOfficer = !['municipal_commissioner', 'deputy_commissioner', 'control_room', 'verification_officer', 'management_viewer'].includes(roleKey);
   const needsDeputy = isDeptRole && !!selectedDesig &&
     (selectedDesig.hierarchy_code === 'department_head' || selectedDesig.tier === 1);
 
@@ -338,7 +338,7 @@ const GENERIC_DEFAULT_DESIGNATIONS: Designation[] = [
       } else if (roleKey === 'municipal_commissioner') {
         targetRole = 'municipal_administrator';
       } else if (roleKey === 'deputy_commissioner') {
-        targetRole = 'department_head';
+        targetRole = 'deputy_commissioner';
       } else {
         targetRole = roleKey || 'dept_staff';
       }
@@ -596,6 +596,7 @@ const GENERIC_DEFAULT_DESIGNATIONS: Designation[] = [
                   <option value="deputy_commissioner">Deputy Commissioner</option>
                   <option value="control_room">Control Room</option>
                   <option value="verification_officer">Verifier / Appeals Officer</option>
+                  <option value="management_viewer">Management Viewer (Read-Only)</option>
                 </optgroup>
                 <optgroup label="Departments">
                   {departments.map(d => <option key={d.id} value={`dept:${d.id}`}>{d.name}</option>)}

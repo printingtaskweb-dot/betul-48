@@ -7,10 +7,10 @@ import { ComplaintTable } from '../../components/admin/ComplaintTable';
 import AdminStaffRegistration from '../../components/admin/AdminStaffRegistration';
 import AdminNewsModeration from '../../components/admin/AdminNewsModeration';
 import AdminUserDirectory from '../../components/admin/AdminUserDirectory';
-import { StaffApprovalTable } from '../../components/admin/StaffApprovalTable';
 import StaffApprovals from './StaffApprovals';
 import MunicipalAdministratorDashboard from './MunicipalAdministratorDashboard';
 import PushNotificationSender from '../../components/admin/PushNotificationSender';
+import { DepartmentManagerPanel } from '../../components/departments/DepartmentManagerPanel';
 import { supabase } from '../../lib/supabase';
 import { gsap } from 'gsap';
 import { DepartmentServiceIcon } from '../../components/common/DepartmentServiceIcon';
@@ -30,11 +30,11 @@ type Tab =
   | 'complaints'
   | 'overview'
   | 'municipal'
+  | 'departments_manage'
   | 'users'
   | 'register'
   | 'local_news'
   | 'staff_approvals'
-  | 'staff_directory'
   | 'push_notifications';
 
 /* ─── Animated Compact Stat Card ─────────────────────────────────────── */
@@ -1152,6 +1152,27 @@ const AdminOverview: React.FC<OverviewProps> = ({
             <Users size={15} color="#0d9488" />
             <span>Citizen Directory ({stats.totalUsers})</span>
           </button>
+
+          <button
+            onClick={() => onTab('departments_manage')}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '9px 12px',
+              borderRadius: 10,
+              border: '1px solid #bae6fd',
+              background: '#f0f9ff',
+              color: '#0369a1',
+              fontWeight: 800,
+              fontSize: '0.76rem',
+              cursor: 'pointer',
+              transition: 'background 0.15s',
+            }}
+          >
+            <Building2 size={15} color="#0284c7" />
+            <span>Manage Departments ({departments.length})</span>
+          </button>
         </div>
       </div>
     </div>
@@ -1161,8 +1182,8 @@ const AdminOverview: React.FC<OverviewProps> = ({
 /* ─── Main AdminDashboard ─────────────────────────────────────── */
 export const AdminDashboard: React.FC = () => {
   const navigate = useNavigate();
-  const { user, profile, isAdmin, loading: authLoading, signOut } = useAuth();
-  const { departments, loading } = useDepartments();
+  const { user, profile, isAdmin, loading: authLoading, language, setLanguage, signOut } = useAuth();
+  const { departments, loading, refetch: refetchDepartments } = useDepartments();
   const [activeTab, setActiveTab] = useState<Tab>('overview');
   const [activeDept, setActiveDept] = useState<Department | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -1546,6 +1567,24 @@ export const AdminDashboard: React.FC = () => {
           </div>
 
           <button
+            type="button"
+            onClick={() => setLanguage(language === 'en' ? 'hi' : 'en')}
+            title="Switch language"
+            style={{
+              padding: '6px 10px',
+              borderRadius: 8,
+              border: '1px solid #b7dae4',
+              background: '#ffffff',
+              color: '#146C94',
+              fontWeight: 800,
+              cursor: 'pointer',
+              fontSize: '0.74rem',
+            }}
+          >
+            {language === 'en' ? 'हिंदी' : 'EN'}
+          </button>
+
+          <button
             onClick={() => navigate('/profile')}
             style={{
               display: 'flex',
@@ -1689,9 +1728,9 @@ export const AdminDashboard: React.FC = () => {
             Administration
           </div>
 
-          {navItem('staff_approvals', <ClipboardCheck size={17} />, 'Staff Approvals', stats.pendingStaffCount, '#dc2626')}
-          {navItem('staff_directory', <ShieldCheck size={17} />, 'Staff Management', undefined, '#2563eb')}
+          {navItem('staff_approvals', <ClipboardCheck size={17} />, 'Staff Approvals & Directory', stats.pendingStaffCount, '#dc2626')}
           {navItem('users', <Users size={17} />, 'Citizen Directory', stats.totalUsers, '#0d9488')}
+          {navItem('departments_manage', <Building2 size={17} />, 'Manage Departments', departments.length, '#0284c7')}
           {navItem('register', <UserPlus size={17} />, 'Register Staff', undefined, '#059669')}
           {navItem('local_news', <Newspaper size={17} />, 'Local News Moderation', stats.pendingNewsCount, '#d97706')}
 
@@ -1826,6 +1865,8 @@ export const AdminDashboard: React.FC = () => {
                     ? (activeDept ? activeDept.name : 'All Complaints')
                     : activeTab === 'municipal'
                     ? 'Municipal Console'
+                    : activeTab === 'departments_manage'
+                    ? 'Manage Departments'
                     : activeTab === 'users'
                     ? 'User Directory'
                     : activeTab === 'register'
@@ -1833,9 +1874,7 @@ export const AdminDashboard: React.FC = () => {
                     : activeTab === 'local_news'
                     ? 'Local News'
                     : activeTab === 'staff_approvals'
-                    ? 'Staff Approvals'
-                    : activeTab === 'staff_directory'
-                    ? 'Staff Management'
+                    ? 'Staff Approvals & Directory'
                     : 'Push Notifications'}
                 </div>
               </div>
@@ -1852,6 +1891,13 @@ export const AdminDashboard: React.FC = () => {
             />
           ) : activeTab === 'municipal' ? (
             <MunicipalAdministratorDashboard embedded />
+          ) : activeTab === 'departments_manage' ? (
+            <DepartmentManagerPanel
+              onChanged={() => {
+                void refetchDepartments();
+                void fetchLiveStats();
+              }}
+            />
           ) : activeTab === 'users' ? (
             <AdminUserDirectory />
           ) : activeTab === 'register' ? (
@@ -1863,13 +1909,8 @@ export const AdminDashboard: React.FC = () => {
             <AdminNewsModeration />
           ) : activeTab === 'staff_approvals' ? (
             <div>
-              {sectionHeader(<ClipboardCheck size={22} color="#146C94" />, 'Staff Approvals', 'Review, verify and approve pending officer registrations')}
+              {sectionHeader(<ClipboardCheck size={22} color="#146C94" />, 'Staff Approvals & Directory', 'Review, verify, approve and manage municipal staff registrations')}
               <StaffApprovals />
-            </div>
-          ) : activeTab === 'staff_directory' ? (
-            <div>
-              {sectionHeader(<ShieldCheck size={22} color="#146C94" />, 'Staff Approval Directory', 'Manage all officer accounts, designations and permissions')}
-              <StaffApprovalTable />
             </div>
           ) : activeTab === 'push_notifications' ? (
             <PushNotificationSender />
@@ -1985,14 +2026,14 @@ export const AdminDashboard: React.FC = () => {
               alignItems: 'center',
               gap: 2,
               position: 'relative',
-              color: activeTab === 'staff_approvals' || activeTab === 'staff_directory' ? '#146C94' : '#64748b',
+              color: activeTab === 'staff_approvals' ? '#146C94' : '#64748b',
               fontSize: '0.62rem',
-              fontWeight: activeTab === 'staff_approvals' || activeTab === 'staff_directory' ? 800 : 600,
+              fontWeight: activeTab === 'staff_approvals' ? 800 : 600,
               cursor: 'pointer',
               padding: '2px 8px',
             }}
           >
-            <ShieldCheck size={17} color={activeTab === 'staff_approvals' || activeTab === 'staff_directory' ? '#146C94' : '#64748b'} />
+            <ShieldCheck size={17} color={activeTab === 'staff_approvals' ? '#146C94' : '#64748b'} />
             <span>Staff</span>
             {stats.pendingStaffCount > 0 && (
               <span style={{ position: 'absolute', top: 0, right: 8, width: 6, height: 6, borderRadius: '50%', background: '#dc2626' }} />

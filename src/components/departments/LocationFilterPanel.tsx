@@ -59,6 +59,7 @@ interface Props {
   complaints: LocationComplaint[];
   wards: Ward[];
   language?: 'en' | 'hi';
+  canAllot?: boolean | ((complaint: DeptComplaint) => boolean);
   onAllocate: (c: DeptComplaint) => void;
 }
 
@@ -66,9 +67,16 @@ export const LocationFilterPanel: React.FC<Props> = ({
   complaints,
   wards,
   language = 'en',
+  canAllot = false,
   onAllocate,
 }) => {
   const hi = language === 'hi';
+  const canAllotComplaintItem = (complaint: DeptComplaint) =>
+    typeof canAllot === 'function' ? canAllot(complaint) : Boolean(canAllot);
+  const canAllotAny =
+    typeof canAllot === 'function'
+      ? complaints.some((complaint) => canAllot(complaint))
+      : Boolean(canAllot);
 
   const [mode, setMode] = useState<Mode>('ward');
   const [selectedWardId, setSelectedWardId] = useState('');
@@ -172,7 +180,13 @@ export const LocationFilterPanel: React.FC<Props> = ({
               {hi ? 'स्थान आधारित शिकायत फ़िल्टर' : 'Location-Based Complaint Filter'}
             </h3>
             <p style={{ margin: 0, fontSize: '0.73rem', color: 'var(--gray-600)' }}>
-              {hi ? 'वार्ड, त्रिज्या या पाठ से शिकायतें खोजें और कार्य आवंटित करें' : 'Find complaints by ward, radius, or text — then allot tasks'}
+              {canAllotAny
+                ? hi
+                  ? 'वार्ड, त्रिज्या या पाठ से शिकायतें खोजें और कार्य आवंटित करें'
+                  : 'Find complaints by ward, radius, or text — then allot tasks'
+                : hi
+                ? 'वार्ड, त्रिज्या या पाठ से शिकायतें खोजें'
+                : 'Find complaints by ward, radius, or text'}
             </p>
           </div>
         </div>
@@ -462,7 +476,7 @@ export const LocationFilterPanel: React.FC<Props> = ({
                         </a>
                       </>
                     )}
-                    {c.status !== 'resolved' && c.status !== 'verified' && (
+                    {c.status !== 'resolved' && c.status !== 'verified' && canAllotComplaintItem(c) && (
                       <button
                         onClick={() => onAllocate(c)}
                         style={{ ...primaryBtn, padding: '6px 12px', fontSize: '0.72rem' }}

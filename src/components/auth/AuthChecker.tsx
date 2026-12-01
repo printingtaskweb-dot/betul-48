@@ -1,49 +1,32 @@
 import React, { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Capacitor } from '@capacitor/core';
 import { useAuth } from '../../contexts/AuthContext';
 
 interface AuthCheckerProps {
   children: React.ReactNode;
 }
 
-const PUBLIC_AUTH_PATHS = [
-  '/auth',
-  '/forgot-password',
-  '/reset-password',
-  '/dept/login',
-  '/admin',
-];
+const AUTH_REQUIRED_PATHS = ['/profile'];
 
 export const AuthChecker: React.FC<AuthCheckerProps> = ({ children }) => {
   const { user, loading } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const isNative = Capacitor.isNativePlatform();
 
-  const isPublicAuthRoute = PUBLIC_AUTH_PATHS.some((path) =>
+  const requiresAuth = AUTH_REQUIRED_PATHS.some((path) =>
     location.pathname.startsWith(path)
   );
 
   useEffect(() => {
     if (loading) return;
 
-    // 1. On Native Mobile APK: Login/Register is mandatory for all app access
-    if (isNative && !user && !isPublicAuthRoute) {
-      navigate('/auth', { replace: true, state: { from: location.pathname } });
-      return;
-    }
-
-    // 2. On Web: Enforce login for personal and transactional routes
-    const requiresWebAuth = [
-      '/complaint/new',
-      '/profile',
-    ].some((path) => location.pathname.startsWith(path));
-
-    if (!isNative && !user && requiresWebAuth) {
+    // Guest browsing, complaint submission (/complaint/new, /department/green),
+    // tracking (/track), news (/news), and callbacks (/callback) are public on both Web and APK.
+    // Personal profile settings (/profile) and role-guarded dashboards remain protected.
+    if (!user && requiresAuth) {
       navigate('/auth', { replace: true, state: { from: location.pathname } });
     }
-  }, [user, loading, isNative, isPublicAuthRoute, location.pathname, navigate]);
+  }, [user, loading, requiresAuth, location.pathname, navigate]);
 
   if (loading) {
     return (
@@ -83,8 +66,7 @@ export const AuthChecker: React.FC<AuthCheckerProps> = ({ children }) => {
     );
   }
 
-  // If mobile and not logged in and trying to view app, prevent flash
-  if (isNative && !user && !isPublicAuthRoute) {
+  if (!user && requiresAuth) {
     return null;
   }
 
