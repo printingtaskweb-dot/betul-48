@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.company.betul',
-  appName: 'Betul 311',
+  appName: 'Betul Nagar',
   webDir: 'dist',
   plugins: {
     PushNotifications: {

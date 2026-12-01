@@ -1509,7 +1509,7 @@ export const AdminDashboard: React.FC = () => {
             <div className="hidden sm:block">
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <span style={{ fontSize: '1.05rem', fontWeight: 900, color: '#0f2531', letterSpacing: '-0.02em' }}>
-                  Betul 311
+                  Betul Nagar
                 </span>
                 <span
                   style={{

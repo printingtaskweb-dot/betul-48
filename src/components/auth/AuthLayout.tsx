@@ -23,7 +23,7 @@ export const AuthLayout: React.FC<Props> = ({
         <span>{language === 'hi' ? 'सुरक्षित नागरिक लॉगिन' : 'Verified Citizen Access'}</span>
       </div>
       <h1 className="text-2xl font-extrabold text-civic-950 tracking-tight">
-        {language === 'hi' ? 'बैतूल 311 पोर्टल' : 'Betul 311 Portal'}
+        {language === 'hi' ? 'बैतूल नगर पोर्टल' : 'Betul Nagar Portal'}
       </h1>
       <p className="text-xs text-slate-500 mt-1">
         {language === 'hi'

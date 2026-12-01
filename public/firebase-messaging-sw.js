@@ -44,7 +44,7 @@ const messaging = firebase.messaging();
 messaging.onBackgroundMessage((payload) => {
   console.log('[FCM SW] Background message received:', payload);
 
-  const title = payload.notification?.title || payload.data?.title || 'Betul 311';
+  const title = payload.notification?.title || payload.data?.title || 'Betul Nagar';
   const body = payload.notification?.body || payload.data?.body || 'New municipal alert received.';
   const url = payload.data?.url || payload.notification?.click_action || '/';
   const icon = '/logo.png';

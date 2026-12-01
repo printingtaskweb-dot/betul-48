@@ -55,7 +55,7 @@ export const AuthChecker: React.FC<AuthCheckerProps> = ({ children }) => {
               margin: '0 auto 16px',
             }}
           />
-          <div>Loading Betul 311…</div>
+          <div>Loading Betul Nagar…</div>
         </div>
         <style>{`
           @keyframes spin {

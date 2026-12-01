@@ -432,7 +432,7 @@ export const ComplaintForm: React.FC = () => {
     <div className="min-h-screen bg-sand-50 text-civic-950 font-sans pb-28 lg:pb-12">
       <CivicHeader
         title={language === 'hi' ? 'समस्या दर्ज करें' : 'Report Issue'}
-        subtitle={language === 'hi' ? 'नगर पालिका परिषद बैतूल • 311' : 'Nagar Palika Parishad Betul • 311'}
+        subtitle={language === 'hi' ? 'जिला बैतूल • नगर पालिका परिषद' : 'Jila Betul • Nagar Palika Parishad'}
         showBack
       />
 

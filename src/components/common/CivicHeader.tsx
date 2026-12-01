@@ -58,7 +58,7 @@ export const CivicHeader: React.FC<CivicHeaderProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <span className="font-extrabold text-base sm:text-lg tracking-tight text-civic-950 truncate">
-                  Betul 311
+                  Betul Nagar
                 </span>
                 <span className="hidden sm:inline-block text-[11px] font-semibold px-2 py-0.5 rounded-md bg-civic-100 text-civic-800">
                   betulnagar.co.in

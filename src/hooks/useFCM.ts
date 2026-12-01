@@ -125,7 +125,7 @@ export function useFCM(userId?: string | null): FCMState & { requestPermission: 
       console.log('[FCM] Web foreground message:', payload);
       setLastMessage(payload);
       if (typeof window !== 'undefined' && Notification.permission === 'granted') {
-        const title = payload.notification?.title || payload.data?.title || 'IMC Betul 311';
+        const title = payload.notification?.title || payload.data?.title || 'Betul Nagar';
         const body = payload.notification?.body || payload.data?.body || '';
         const url = payload.data?.url || '/';
 

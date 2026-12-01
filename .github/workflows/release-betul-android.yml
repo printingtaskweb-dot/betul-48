@@ -84,18 +84,18 @@ jobs:
             echo "$BETUL_KEYSTORE_BASE64" | base64 -d > /tmp/betul-release.keystore
             export BETUL_KEYSTORE_FILE="/tmp/betul-release.keystore"
             ./gradlew assembleRelease --no-daemon
-            cp app/build/outputs/apk/release/app-release.apk "../release-output/Betul-311-Staff-v${VER}.apk"
+            cp app/build/outputs/apk/release/app-release.apk "../release-output/Betul-Nagar-Staff-v${VER}.apk"
             rm -f /tmp/betul-release.keystore
           else
             echo "Keystore secret not provided; building Debug APK..."
             ./gradlew assembleDebug --no-daemon
-            cp app/build/outputs/apk/debug/app-debug.apk "../release-output/Betul-311-Staff-v${VER}-debug.apk"
+            cp app/build/outputs/apk/debug/app-debug.apk "../release-output/Betul-Nagar-Staff-v${VER}-debug.apk"
           fi
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Betul-311-Staff-APK
+          name: Betul-Nagar-Staff-APK
           path: release-output/*.apk
 
       - name: Publish GitHub Release
@@ -103,7 +103,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name || format('v{0}', inputs.version_name || '1.1.3') }}
-          name: Betul 311 Staff & Municipal Citizen App ${{ inputs.version_name || github.ref_name }}
+          name: Betul Nagar Staff & Municipal Citizen App ${{ inputs.version_name || github.ref_name }}
           files: release-output/*.apk
           generate_release_notes: true
           make_latest: true

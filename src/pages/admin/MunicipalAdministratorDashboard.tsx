@@ -309,7 +309,7 @@ const MunicipalAdministratorDashboardContent: React.FC<MunicipalAdministratorDas
         }
       `}</style>
 
-      {/* ── Betul 311 Sticky Civic Top Header (Standalone) ── */}
+      {/* ── Betul Nagar Sticky Civic Top Header (Standalone) ── */}
       {!embedded && (
         <header
           style={{
@@ -346,7 +346,7 @@ const MunicipalAdministratorDashboardContent: React.FC<MunicipalAdministratorDas
             <div style={{ minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                 <span style={{ fontSize: '1.05rem', fontWeight: 900, color: '#0f2531', letterSpacing: '-0.02em' }}>
-                  Betul 311
+                  Betul Nagar
                 </span>
                 <span
                   style={{

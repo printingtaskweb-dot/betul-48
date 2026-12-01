@@ -37,10 +37,10 @@ const APP_FEATURES_UPDATES = [
       },
       {
         icon: '🏛️',
-        titleEn: 'Betul 311 Municipal Executive UI',
-        titleHi: 'बैतूल 311 नगर पालिका डैशबोर्ड',
-        descEn: 'Harmonized Betul 311 executive workspace, department workload charts, and performance directory.',
-        descHi: 'एकीकृत बैतूल 311 डैशबोर्ड डिजाइन, विभागीय कार्यभार चार्ट और अधिकारी प्रदर्शन सूची।',
+        titleEn: 'Betul Nagar Municipal Executive UI',
+        titleHi: 'बैतूल नगर — नगर पालिका डैशबोर्ड',
+        descEn: 'Harmonized Betul Nagar executive workspace, department workload charts, and performance directory.',
+        descHi: 'एकीकृत बैतूल नगर डैशबोर्ड डिजाइन, विभागीय कार्यभार चार्ट और अधिकारी प्रदर्शन सूची।',
       },
       {
         icon: '🔒',
@@ -306,7 +306,7 @@ export const NotificationPrompt: React.FC = () => {
                 {isHindi ? 'नवीनतम अपडेट और सूचनाएं' : 'Latest Updates & Alerts'}
               </h3>
               <p style={{ margin: 0, fontSize: '0.72rem', color: '#bae6fd' }}>
-                {isHindi ? 'बैतूल 311 मोबाइल ऐप और नगर पालिका अपडेट' : 'Betul 311 Application & City Updates'}
+                {isHindi ? 'बैतूल नगर मोबाइल ऐप और नगर पालिका अपडेट' : 'Betul Nagar Application & City Updates'}
               </p>
             </div>
           </div>
